@@ -13,31 +13,21 @@
 #include <uhd/utils/log.hpp>
 #include <uhd/utils/tasks.hpp>
 #include <uhd/utils/thread.hpp>
+#include <uhdlib/asio.hpp>
 #include <uhdlib/usrp/common/async_packet_handler.hpp>
 #include <uhdlib/usrp/common/validate_subdev_spec.hpp>
-#include <boost/asio.hpp>
 #include <boost/format.hpp>
-#include <boost/thread/mutex.hpp>
-#include <boost/thread/thread.hpp>
 #include <chrono>
+#include <condition_variable>
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <thread>
 
 using namespace uhd;
 using namespace uhd::usrp;
 using namespace uhd::transport;
-namespace asio = boost::asio;
-namespace pt   = boost::posix_time;
-
-/***********************************************************************
- * helpers
- **********************************************************************/
-static UHD_INLINE pt::time_duration to_time_dur(double timeout)
-{
-    return pt::microseconds(long(timeout * 1e6));
-}
 
 /***********************************************************************
  * constants
@@ -59,7 +49,8 @@ public:
      * Make a new flow control monitor.
      * \param max_seqs_out num seqs before throttling
      */
-    flow_control_monitor(seq_type max_seqs_out) : _max_seqs_out(max_seqs_out)
+    flow_control_monitor(size_t max_seqs_out)
+        : _max_seqs_out(static_cast<seq_type>(max_seqs_out))
     {
         this->clear();
         _ready_fcn = std::bind(&flow_control_monitor::ready, this);
@@ -92,8 +83,9 @@ public:
         std::unique_lock<std::mutex> lock(_fc_mutex);
         if (this->ready())
             return true;
-        boost::this_thread::disable_interruption di; // disable because the wait can throw
-        return _fc_cond.timed_wait(lock, to_time_dur(timeout), _ready_fcn);
+        return _fc_cond.wait_for(lock,
+            std::chrono::microseconds(static_cast<int64_t>(timeout * 1e6)),
+            _ready_fcn);
     }
 
     /*!
@@ -115,7 +107,7 @@ private:
     }
 
     std::mutex _fc_mutex;
-    boost::condition _fc_cond;
+    std::condition_variable _fc_cond;
     seq_type _last_seq_out, _last_seq_ack;
     const seq_type _max_seqs_out;
     std::function<bool(void)> _ready_fcn;
@@ -386,7 +378,6 @@ void kintex7sdr_impl::update_tx_subdev_spec(
  **********************************************************************/
 bool kintex7sdr_impl::recv_async_msg(async_metadata_t& async_metadata, double timeout)
 {
-    boost::this_thread::disable_interruption di; // disable because the wait can throw
     return _io_impl->async_msg_fifo.pop_with_timed_wait(async_metadata, timeout);
 }
 
@@ -412,12 +403,12 @@ void kintex7sdr_impl::program_stream_dest(
                              "IPv4 Address: %s, UDP Port: %s")
                    % args.args["addr"] % args.args["port"];
 
-        asio::io_service io_service;
-        asio::ip::udp::resolver resolver(io_service);
-        asio::ip::udp::resolver::query query(
-            asio::ip::udp::v4(), args.args["addr"], args.args["port"]);
-        asio::ip::udp::endpoint endpoint = *resolver.resolve(query);
-        stream_ctrl.ip_addr = uhd::htonx(uint32_t(endpoint.address().to_v4().to_ulong()));
+        asio::io_context io_context;
+        asio::ip::udp::resolver resolver(io_context);
+        asio::ip::udp::endpoint endpoint =
+            *resolver.resolve(asio::ip::udp::v4(), args.args["addr"], args.args["port"])
+                 .begin();
+        stream_ctrl.ip_addr  = uhd::htonx(uint32_t(endpoint.address().to_v4().to_uint()));
         stream_ctrl.udp_port = uhd::htonx(uint32_t(endpoint.port()));
 
         for (size_t i = 0; i < 3; i++) {
@@ -473,7 +464,7 @@ rx_streamer::sptr kintex7sdr_impl::get_rx_stream(const uhd::stream_args_t& args_
 
     // make the new streamer given the samples per packet
     std::shared_ptr<sph::recv_packet_streamer> my_streamer =
-        std::make_shared<sph::recv_packet_streamer>(spp);
+        std::make_shared<sph::recv_packet_streamer>(spp, args.args);
 
     // init some streamer stuff
     my_streamer->resize(args.channels.size());
@@ -551,7 +542,7 @@ tx_streamer::sptr kintex7sdr_impl::get_tx_stream(const uhd::stream_args_t& args_
 
     // make the new streamer given the samples per packet
     std::shared_ptr<sph::send_packet_streamer> my_streamer =
-        std::make_shared<sph::send_packet_streamer>(spp);
+        std::make_shared<sph::send_packet_streamer>(spp, args.args);
 
     // init some streamer stuff
     my_streamer->resize(args.channels.size());

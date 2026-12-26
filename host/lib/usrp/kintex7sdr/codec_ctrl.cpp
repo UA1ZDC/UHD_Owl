@@ -11,7 +11,8 @@
 #include <uhd/utils/log.hpp>
 #include <uhd/utils/safe_call.hpp>
 #include <stdint.h>
-#include <boost/thread/thread.hpp>
+#include <chrono>
+#include <thread>
 
 using namespace uhd;
 
@@ -69,7 +70,7 @@ public:
 
         _ad9142a_regs.AUTO_MANUAL_SEL = 0;
         this->send_ad9142a_reg(0x12);
-        boost::this_thread::sleep(boost::posix_time::milliseconds(10));
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
 
         _ad9142a_regs.DELAY_CELL0_ENABLE = 0xFE;
         _ad9142a_regs.DELAY_CELL1_ENABLE = 0x67;
@@ -90,7 +91,7 @@ public:
 
         _ad9142a_regs.FIFO_SPI_RESET_REQUEST = 1;
         this->send_ad9142a_reg(0x25);
-        boost::this_thread::sleep(boost::posix_time::milliseconds(10));
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
         _ad9142a_regs.FIFO_SPI_RESET_REQUEST = 0;
         this->send_ad9142a_reg(0x25);
 
@@ -235,9 +236,9 @@ private:
     }
 
     void write_ad9142a_reg(uint16_t addr, uint8_t data) {
-        uint32_t reg = (boost::uint16_t(addr) << 8) | data;
+        uint32_t reg = (uint16_t(addr) << 8) | data;
         _spiface->write_spi(SPI_SS_AD9142A, spi_config_t::EDGE_RISE, reg, 24);
-        UHD_LOG_TRACE("USRP2", "send AD9142A reg: 0x" : std::hex << reg << std::endl);
+        UHD_LOG_TRACE("USRP2", "send AD9142A reg: 0x" << std::hex << reg << std::endl);
     }
 
     uint32_t read_ad9142a_reg(uint16_t addr) {
@@ -246,7 +247,7 @@ private:
                 _spiface->read_spi(SPI_SS_AD9142A, spi_config_t::EDGE_RISE, reg, 24);
         readback &= 0x7fffff;
         UHD_LOG_TRACE("USRP2", "read AD9142A reg: 0x"
-                : std::hex << readback << std::endl);
+                << std::hex << readback << std::endl);
         return readback;
     }
 

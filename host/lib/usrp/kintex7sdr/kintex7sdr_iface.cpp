@@ -10,6 +10,7 @@
 #include "kintex7sdr_impl.hpp"
 #include <uhd/exception.hpp>
 #include <uhd/types/dict.hpp>
+#include <uhd/utils/cast.hpp>
 #include <uhd/utils/log.hpp>
 #include <uhd/utils/paths.hpp>
 #include <uhd/utils/platform.hpp>
@@ -307,7 +308,7 @@ public:
         std::string hw = mb_eeprom["hardware"];
         if (hw.empty())
             return static_cast<usrp2_iface::rev_type>(USRP_NXXX);
-        switch (boost::lexical_cast<uint16_t>(hw)) {
+        switch (uhd::cast::from_str<uint16_t>(hw)) {
             case 0x0A21:
                 return static_cast<usrp2_iface::rev_type>(USRP_N210_XK);
             case 0x0A20:

@@ -19,9 +19,7 @@
 #include <uhd/types/stream_cmd.hpp>
 #include <uhd/usrp/dboard_eeprom.hpp>
 #include <uhd/usrp/dboard_manager.hpp>
-#include <uhd/usrp/gps_ctrl.hpp>
 #include <uhd/usrp/subdev_spec.hpp>
-#include <uhd/utils/pimpl.hpp>
 #include <uhdlib/usrp/cores/gpio_core_200.hpp>
 #include <uhdlib/usrp/cores/rx_dsp_core_200.hpp>
 #include <uhdlib/usrp/cores/rx_frontend_core_200.hpp>
@@ -29,6 +27,7 @@
 #include <uhdlib/usrp/cores/tx_dsp_core_200.hpp>
 #include <uhdlib/usrp/cores/tx_frontend_core_200.hpp>
 #include <uhdlib/usrp/cores/user_settings_core_200.hpp>
+#include <uhdlib/usrp/gps_ctrl.hpp>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -107,7 +106,8 @@ private:
 
     // io impl methods and members
     uhd::device_addr_t device_addr;
-    UHD_PIMPL_DECL(io_impl) _io_impl;
+    struct io_impl;
+    std::shared_ptr<io_impl> _io_impl;
     std::atomic<bool> _pirate_task_exit;
     void io_init(void);
     void update_tick_rate(const double rate);

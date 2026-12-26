@@ -49,7 +49,8 @@ public:
      * Make a new flow control monitor.
      * \param max_seqs_out num seqs before throttling
      */
-    flow_control_monitor(seq_type max_seqs_out) : _max_seqs_out(max_seqs_out)
+    flow_control_monitor(size_t max_seqs_out)
+        : _max_seqs_out(static_cast<seq_type>(max_seqs_out))
     {
         this->clear();
         _ready_fcn = std::bind(&flow_control_monitor::ready, this);
@@ -462,7 +463,7 @@ rx_streamer::sptr usrp2_impl::get_rx_stream(const uhd::stream_args_t& args_)
 
     // make the new streamer given the samples per packet
     std::shared_ptr<sph::recv_packet_streamer> my_streamer =
-        std::make_shared<sph::recv_packet_streamer>(spp);
+        std::make_shared<sph::recv_packet_streamer>(spp, args.args);
 
     // init some streamer stuff
     my_streamer->resize(args.channels.size());
@@ -540,7 +541,7 @@ tx_streamer::sptr usrp2_impl::get_tx_stream(const uhd::stream_args_t& args_)
 
     // make the new streamer given the samples per packet
     std::shared_ptr<sph::send_packet_streamer> my_streamer =
-        std::make_shared<sph::send_packet_streamer>(spp);
+        std::make_shared<sph::send_packet_streamer>(spp, args.args);
 
     // init some streamer stuff
     my_streamer->resize(args.channels.size());

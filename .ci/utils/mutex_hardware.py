@@ -6,12 +6,15 @@ into a state where it can be used for testing.
 """
 
 import argparse
+import ipaddress
 import os
 import pathlib
 import shlex
+import socket
 import subprocess
 import sys
 import time
+import shutil
 
 import labgrid
 from fabric import Connection
@@ -52,17 +55,21 @@ class AcquiredPlace:
         subprocess.run(["labgrid-client", "-c", self.config, "release"])
 
 
-def jtag_x3xx(
-    dev_type, dev_model, jtag_server, jtag_serial, fpga_folder, fpga, redis_server, vivado_dir
-):
+def jtag_x3xx(dev_type, dev_model, jtag_server, jtag_serial, fpga_folder, fpga, redis_server):
     """Download the bitfile to the FPGA using jtag interface."""
     if dev_model not in ["x300", "x310"]:
         raise RuntimeError(f"{dev_type} not supported with jtag_x3xx")
     remote_working_dir = "pipeline_fpga"
-    vivado_lab_path = os.path.join(vivado_dir, "bin/vivado_lab")
-    vivado_program_jtag = "{} -mode batch -source {}/viv_hardware_utils.tcl -nolog -nojournal -tclargs program".format(
-        vivado_lab_path, remote_working_dir
+    vivado_lab = shutil.which("vivado_lab")
+    if vivado_lab is None:
+        raise RuntimeError("vivado_lab is not available on PATH")
+
+    vivado_program_jtag = (
+        f"{shlex.quote(vivado_lab)} -mode batch "
+        f"-source {remote_working_dir}/viv_hardware_utils.tcl "
+        "-nolog -nojournal -tclargs program"
     )
+
     print("Waiting on jtag mutex for {}".format(jtag_server), flush=True)
     with Redlock(
         key="hw_jtag_{}".format(jtag_server), masters=redis_server, auto_release_time=1000 * 60 * 5
@@ -88,6 +95,37 @@ def jtag_x3xx(
             )
         print("Waiting 15 seconds for device to come back up and for Vivado to close", flush=True)
         time.sleep(15)
+
+
+def forget_host_keys(*hosts):
+    """Remove known_hosts entries for a freshly flashed device.
+
+    The device generates a new SSH host key on every flash. Tests may connect
+    via the short name, the FQDN or an IP address. Include the short names
+    derived from FQDNs even when only an IP address was supplied.
+    Otherwise OpenSSH refuses password/keyboard-interactive authentication
+    even with StrictHostKeyChecking=no.
+    """
+    names = set()
+    for host in filter(None, hosts):
+        names.add(host)
+        names.add(socket.getfqdn(host))
+        try:
+            for info in socket.getaddrinfo(host, None, flags=socket.AI_CANONNAME):
+                names.update(filter(None, (info[3], info[4][0])))
+        except socket.gaierror:
+            pass
+    for name in tuple(names):
+        short_name, dot, _ = name.partition(".")
+        if not short_name or not dot:
+            continue
+        try:
+            ipaddress.ip_address(name)
+        except ValueError:
+            names.add(short_name)
+    known_hosts_path = os.path.expanduser("~/.ssh/known_hosts")
+    for name in sorted({name.lower() for name in names}):
+        subprocess.run(["ssh-keygen", "-f", known_hosts_path, "-R", name], check=False)
 
 
 def set_sfp_addrs(mgmt_addr, sfp_addrs):
@@ -156,8 +194,7 @@ def flash_sdimage_sdmux(
         time.sleep(120)
         cp_linux.write("\n".encode())
         cp_linux.expect("login:", timeout=5)
-        known_hosts_path = os.path.expanduser("~/.ssh/known_hosts")
-        subprocess.run(shlex.split(f'ssh-keygen -f "{known_hosts_path}" -R "{mgmt_addr}"'))
+        forget_host_keys(mgmt_addr, *(sfp_addrs or []))
 
         if sfp_addrs:
             set_sfp_addrs(mgmt_addr, sfp_addrs)
@@ -252,10 +289,7 @@ def flash_sdimage_tftp(
         print("Waiting 2 minutes for device to boot", flush=True)
         time.sleep(120)
         cp_linux.expect("login:", timeout=30)
-        known_hosts_path = os.path.expanduser("~/.ssh/known_hosts")
-        subprocess.run(
-            args=shlex.split(f'ssh-keygen -f "{known_hosts_path}" -R "{mgmt_addr}"'), check=False
-        )
+        forget_host_keys(mgmt_addr, *(sfp_addrs or []))
 
         if sfp_addrs:
             set_sfp_addrs(mgmt_addr, sfp_addrs)
@@ -287,36 +321,26 @@ def main_mutexed(args):
 
 def main(args):
     """Main entry point for mutex_hardware with aquired mutex."""
-    if args.sdimage_sdmux:
-        dev_type, dev_model, sdimage_path, labgrid_device_yaml, mgmt_addr = (
-            args.sdimage_sdmux.split(",")
-        )
-        if args.sfp_addrs:
-            sfp_addrs = args.sfp_addrs.split(",")
-        else:
-            sfp_addrs = None
+    dev_type = args.dev_type
+    mgmt_addr = args.mgmt_addr
+    sfp_addrs = args.sfp_addrs.split(",") if args.sfp_addrs else None
+
+    if args.operation == "sdimage-sdmux":
         flash_sdimage_sdmux(
-            dev_model,
-            sdimage_path,
-            labgrid_device_yaml,
+            args.dev_model,
+            args.sdimage_path,
+            args.labgrid_device_yaml,
             mgmt_addr,
             sfp_addrs,
             force_release=args.force_release,
         )
 
-    if args.sdimage_tftp:
-        dev_type, dev_model, sdimage_path, initramfs_path, labgrid_device_yaml = (
-            args.sdimage_tftp.split(",")
-        )
-        if args.sfp_addrs:
-            sfp_addrs = args.sfp_addrs.split(",")
-        else:
-            sfp_addrs = None
+    if args.operation == "sdimage-tftp":
         mgmt_addr = flash_sdimage_tftp(
-            dev_model,
-            sdimage_path,
-            initramfs_path,
-            labgrid_device_yaml,
+            args.dev_model,
+            args.sdimage_path,
+            args.initramfs_path,
+            args.labgrid_device_yaml,
             sfp_addrs,
             force_release=args.force_release,
         )
@@ -328,19 +352,15 @@ def main(args):
             os.mkdir(os.path.join(working_dir, fpga))
             os.chdir(os.path.join(working_dir, fpga))
 
-            if args.jtag_x3xx:
-                dev_type, dev_model, jtag_server, jtag_serial, fpga_folder, vivado_dir = (
-                    args.jtag_x3xx.split(",")
-                )
+            if args.operation == "jtag-x3xx":
                 jtag_x3xx(
                     dev_type,
-                    dev_model,
-                    jtag_server,
-                    jtag_serial,
-                    fpga_folder,
+                    args.dev_model,
+                    args.jtag_server,
+                    args.jtag_serial,
+                    args.fpga_folder,
                     fpga,
                     get_redis_server(args),
-                    vivado_dir,
                 )
 
             if dev_type and dev_type in ["n3xx", "e3xx"]:
@@ -390,37 +410,58 @@ if __name__ == "__main__":
     # Provide fpga_path as a local path and it will be copied
     # to jtag_server.
     group.add_argument(
-        "--jtag_x3xx", type=str, help="dev_type,dev_model,user@jtag_server,jtag_serial,fpga_folder"
+        "--jtag-x3xx", dest="operation", action="store_const", const="jtag-x3xx"
     )
     group.add_argument(
-        "--sdimage_sdmux",
-        type=str,
-        help="dev_type,dev_model,sdimg_path,labgrid_device_yaml,mgmt_addr",
+        "--sdimage-sdmux", dest="operation", action="store_const", const="sdimage-sdmux"
     )
     group.add_argument(
-        "--sdimage_tftp",
-        type=str,
-        help="dev_type,dev_model,sdimg_path,initramfs_path,labgrid_device_yaml",
+        "--sdimage-tftp", dest="operation", action="store_const", const="sdimage-tftp"
     )
-    parser.add_argument("--sfp_addrs", type=str, help="sfp0ip,sfp1ip,...")
-    parser.add_argument("--fpgas", type=str, help="Comma delimited list of FPGAs to test")
-    parser.add_argument("--dut_timeout", type=int, default=60, help="Dut mutex timeout in minutes")
+    parser.add_argument("--dev-type", help="Device type")
+    parser.add_argument("--dev-model", help="Device model")
+    parser.add_argument("--sdimage-path", help="SD card image path")
+    parser.add_argument("--initramfs-path", help="Initramfs image path")
+    parser.add_argument("--labgrid-device-yaml", help="Labgrid device configuration path")
+    parser.add_argument("--mgmt-addr", help="Management IP address")
+    parser.add_argument("--jtag-server", help="JTAG server hostname")
+    parser.add_argument("--jtag-serial", help="JTAG adapter serial number")
+    parser.add_argument("--fpga-folder", help="Directory containing FPGA images")
+    parser.add_argument("--sfp-addrs", help="Comma-delimited SFP IP addresses")
+    parser.add_argument("--fpgas", help="Comma-delimited list of FPGA flavors to test")
+    parser.add_argument("--dut-timeout", type=int, default=60, help="DUT mutex timeout in minutes")
     parser.add_argument(
-        "--working_dir", type=str, help="Change working directory for commands to be run"
+        "--working-dir", type=str, help="Change working directory for commands to be run"
     )
     parser.add_argument(
         "--no-force-release",
         action="store_true",
         help="Don't force-release labgrid place if it was acquired before",
     )
-    parser.add_argument("redis_server", type=str, help="Redis server for mutex")
-    parser.add_argument("dut_name", type=str, help="Unique identifier for device under test")
-    # test_commands allows for any number of shell commands
-    # to execute. Call into mutex_hardware with an unlimited
-    # number of commands in string format as the last positional arguments.
-    parser.add_argument("test_commands", type=str, nargs="+", help="Commands to run")
+    parser.add_argument("--redis-server", help="Redis server for mutex")
+    parser.add_argument("--dut-name", required=True, help="Unique identifier for device under test")
+    parser.add_argument(
+        "--test-command", action="append", dest="test_commands", default=[],
+        help="Shell command to run (repeat the option to run multiple commands)",
+    )
     args = parser.parse_args()
     args.force_release = not args.no_force_release
+    if args.operation in ("sdimage-sdmux", "sdimage-tftp") and not all(
+        (args.dev_type, args.dev_model, args.sdimage_path, args.labgrid_device_yaml)
+    ):
+        parser.error("--dev-type, --dev-model, --sdimage-path, and --labgrid-device-yaml are required for SD image operations")
+    if args.operation == "sdimage-sdmux" and not args.mgmt_addr:
+        parser.error("--mgmt-addr is required with --sdimage-sdmux")
+    if args.operation == "sdimage-tftp" and not args.initramfs_path:
+        parser.error("--initramfs-path is required with --sdimage-tftp")
+    if args.operation == "jtag-x3xx" and not all(
+        (args.dev_type, args.dev_model, args.jtag_server, args.jtag_serial, args.fpga_folder)
+    ):
+        parser.error("--dev-type, --dev-model, --jtag-server, --jtag-serial, and --fpga-folder are required with --jtag-x3xx")
+    if args.fpgas and not args.test_commands:
+        parser.error("at least one --test-command is required with --fpgas")
+    if not args.fpgas and not args.test_commands:
+        parser.error("at least one --test-command is required")
     if args.redis_server:
         main_mutexed(args)
     else:

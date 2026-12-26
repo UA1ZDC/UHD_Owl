@@ -18,9 +18,6 @@
 using namespace uhd::rfnoc;
 using namespace uhd::rfnoc::test;
 
-// Redeclare this here, since it's only defined outside of UHD_API
-noc_block_base::make_args_t::~make_args_t() = default;
-
 /*
  * This class extends mock_reg_iface_t by adding poke and peek hooks that
  * monitor writes and reads to the registers implemented within the FIR
@@ -176,7 +173,7 @@ BOOST_FIXTURE_TEST_CASE(fir_filter_test_set_get_coefficients, fir_filter_block_f
     for (size_t chan = 0; chan < NUM_CHANS; chan++) {
         // Generate some dummy coefficients
         const size_t num_coeffs = test_fir_filter->get_max_num_coefficients(chan);
-        const std::vector<int16_t> coeffs(num_coeffs, chan);
+        const std::vector<int16_t> coeffs(num_coeffs, static_cast<int16_t>(chan));
         test_fir_filter->set_coefficients(coeffs, chan);
 
         // Check that all coefficients were written

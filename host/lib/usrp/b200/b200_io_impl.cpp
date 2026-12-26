@@ -9,6 +9,7 @@
 #include "../../transport/super_send_packet_handler.hpp"
 #include "b200_impl.hpp"
 #include "b200_regs.hpp"
+#include <uhd/utils/cast.hpp>
 #include <uhd/utils/math.hpp>
 #include <uhdlib/usrp/common/async_packet_handler.hpp>
 #include <uhdlib/usrp/common/validate_subdev_spec.hpp>
@@ -213,6 +214,10 @@ void b200_impl::update_rx_samp_rate(const size_t dspno, const double rate)
     my_streamer->set_samp_rate(rate);
     const double adj = _radio_perifs[dspno].ddc->get_scaling_adjustment();
     my_streamer->set_scale_factor(adj);
+    // Update scale factor for all channels
+    for (size_t chan = 0; chan < my_streamer->get_num_channels(); chan++) {
+        my_streamer->update_stream_info(chan, "scale_factor", uhd::cast::to_str(adj));
+    }
     _codec_mgr->check_bandwidth(rate, "Rx");
 }
 
@@ -240,6 +245,10 @@ void b200_impl::update_tx_samp_rate(const size_t dspno, const double rate)
     my_streamer->set_samp_rate(rate);
     const double adj = _radio_perifs[dspno].duc->get_scaling_adjustment();
     my_streamer->set_scale_factor(adj);
+    // Update scale factor for all channels
+    for (size_t chan = 0; chan < my_streamer->get_num_channels(); chan++) {
+        my_streamer->update_stream_info(chan, "scale_factor", uhd::cast::to_str(adj));
+    }
     _codec_mgr->check_bandwidth(rate, "Tx");
 }
 
@@ -316,12 +325,12 @@ bool b200_impl::recv_async_msg(async_metadata_t& async_metadata, double timeout)
  * a dump_queue implemented in msg_task. A radio_ctrl_core can search for missing messages
  * there.
  */
-boost::optional<uhd::msg_task::msg_type_t> b200_impl::handle_async_task(
+std::optional<uhd::msg_task::msg_type_t> b200_impl::handle_async_task(
     uhd::transport::zero_copy_if::sptr xport, std::shared_ptr<AsyncTaskData> data)
 {
     managed_recv_buffer::sptr buff = xport->get_recv_buff();
     if (not buff or buff->size() < 8)
-        return boost::none;
+        return std::nullopt;
 
     const uint32_t sid = uhd::wtohx(buff->cast<const uint32_t*>()[1]);
     switch (sid) {
@@ -386,7 +395,7 @@ boost::optional<uhd::msg_task::msg_type_t> b200_impl::handle_async_task(
         default:
             UHD_LOGGER_ERROR("B200") << "Got a ctrl packet with unknown SID " << sid;
     }
-    return boost::none;
+    return std::nullopt;
 }
 
 /***********************************************************************
@@ -435,12 +444,13 @@ rx_streamer::sptr b200_impl::get_rx_stream(const uhd::stream_args_t& args_)
             ;
         const size_t bpp = _data_transport->get_recv_frame_size() - hdr_size;
         const size_t bpi = convert::get_bytes_per_item(args.otw_format);
-        size_t spp       = unsigned(args.args.cast<double>("spp", bpp / bpi));
+        size_t spp =
+            static_cast<size_t>(args.args.cast<double>("spp", double(bpp / bpi)));
         spp = std::min<size_t>(4092, spp); // FPGA FIFO maximum for framing at full rate
 
         // make the new streamer given the samples per packet
         if (not my_streamer)
-            my_streamer = std::make_shared<sph::recv_packet_streamer>(spp);
+            my_streamer = std::make_shared<sph::recv_packet_streamer>(spp, args.args);
         my_streamer->resize(args.channels.size());
 
         // init some streamer stuff
@@ -453,6 +463,8 @@ rx_streamer::sptr b200_impl::get_rx_stream(const uhd::stream_args_t& args_)
         id.output_format = args.cpu_format;
         id.num_outputs   = 1;
         my_streamer->set_converter(id);
+        my_streamer->update_stream_info(stream_i, "cpu_format", args.cpu_format);
+        my_streamer->update_stream_info(stream_i, "otw_format", args.otw_format);
 
         perif.framer->clear();
         perif.framer->set_nsamps_per_packet(spp);
@@ -472,6 +484,7 @@ rx_streamer::sptr b200_impl::get_rx_stream(const uhd::stream_args_t& args_)
             std::bind(&rx_vita_core_3000::issue_stream_command,
                 perif.framer,
                 std::placeholders::_1));
+        my_streamer->update_stream_info(stream_i, "sid", uhd::cast::to_str(sid));
         perif.rx_streamer = my_streamer; // store weak pointer
 
         // sets all tick and samp rates on this streamer
@@ -569,7 +582,7 @@ tx_streamer::sptr b200_impl::get_tx_stream(const uhd::stream_args_t& args_)
 
         // make the new streamer given the samples per packet
         if (not my_streamer)
-            my_streamer = std::make_shared<sph::send_packet_streamer>(spp);
+            my_streamer = std::make_shared<sph::send_packet_streamer>(spp, args.args);
         my_streamer->resize(args.channels.size());
 
         // init some streamer stuff
@@ -582,6 +595,8 @@ tx_streamer::sptr b200_impl::get_tx_stream(const uhd::stream_args_t& args_)
         id.output_format = args.otw_format + "_item32_le";
         id.num_outputs   = 1;
         my_streamer->set_converter(id);
+        my_streamer->update_stream_info(stream_i, "cpu_format", args.cpu_format);
+        my_streamer->update_stream_info(stream_i, "otw_format", args.otw_format);
 
         perif.deframer->clear();
         perif.deframer->setup(args);
@@ -594,8 +609,9 @@ tx_streamer::sptr b200_impl::get_tx_stream(const uhd::stream_args_t& args_)
             _async_task_data->async_md,
             std::placeholders::_1,
             std::placeholders::_2));
-        my_streamer->set_xport_chan_sid(
-            stream_i, true, radio_index ? B200_TX_DATA1_SID : B200_TX_DATA0_SID);
+        const auto sid = radio_index ? B200_TX_DATA1_SID : B200_TX_DATA0_SID;
+        my_streamer->set_xport_chan_sid(stream_i, true, sid);
+        my_streamer->update_stream_info(stream_i, "sid", uhd::cast::to_str(sid));
         my_streamer->set_enable_trailer(false); // TODO not implemented trailer support
                                                 // yet
         perif.tx_streamer = my_streamer; // store weak pointer

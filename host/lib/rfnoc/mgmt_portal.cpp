@@ -8,6 +8,7 @@
 #include <uhd/exception.hpp>
 #include <uhd/utils/cast.hpp>
 #include <uhd/utils/log.hpp>
+#include <uhd/utils/timeout.hpp>
 #include <uhdlib/rfnoc/chdr_ctrl_xport.hpp>
 #include <uhdlib/rfnoc/chdr_packet_writer.hpp>
 #include <uhdlib/rfnoc/mgmt_portal.hpp>
@@ -216,24 +217,15 @@ public:
         return !nodes.empty();
     }
 
-    sep_info_t get_endpoint_info(const sep_id_t& epid) const override
+    detail::sep_info_t get_endpoint_info(const sep_id_t& epid) const override
     {
         std::lock_guard<std::recursive_mutex> lock(_mutex);
 
         // Lookup the destination node address using the endpoint ID
         const auto key_node = _get_sep_node(epid);
 
-        // Build a return val
-        sep_info_t retval;
-        retval.has_ctrl         = (key_node.extended_info >> 0) & 0x1;
-        retval.has_data         = (key_node.extended_info >> 1) & 0x1;
-        retval.num_input_ports  = retval.has_data ? ((key_node.extended_info >> 2) & 0x3F)
-                                                  : 0;
-        retval.num_output_ports = retval.has_data ? ((key_node.extended_info >> 8) & 0x3F)
-                                                  : 0;
-        retval.reports_strm_errs = (key_node.extended_info >> 14) & 0x1;
-        retval.addr              = {key_node.device_id, key_node.inst};
-        return retval;
+        return detail::sep_info_t(
+            {key_node.device_id, key_node.inst}, key_node.extended_info);
     }
 
     void setup_local_route(chdr_ctrl_xport& xport, const sep_id_t& dst_epid) override
@@ -775,11 +767,12 @@ private: // Functions
         }
     }
 
-    //! Add hops to the management transaction to reach the specified node
-    //
-    // The typical use case is to add a management transaction that's aimed at
-    // the node after \p dst_node. If the intention is to add a management
-    // transaction for \p dst_node itself, then set \p dst_is_target to true.
+    /*! \brief Add hops to the management transaction to reach the specified node.
+     *
+     * The typical use case is to add a management transaction that's aimed at
+     * the node after \p dst_node. If the intention is to add a management
+     * transaction for \p dst_node itself, then set \p dst_is_target to true.
+     */
     topo_edge_t _traverse_to_node(mgmt_payload& transaction,
         const topo_node_t& dst_node,
         const sep_id_t my_epid,
@@ -1123,14 +1116,16 @@ private: // Functions
                 LOG_ID, "Timed out getting send buff for management transaction");
             throw uhd::io_error("Timed out getting send buff for management transaction");
         }
-        _send_pkt->refresh(send_buff->data(), header, payload);
+        _send_pkt->refresh(
+            send_buff->data(), xport.get_send_frame_size(), header, payload);
         send_buff->set_packet_size(header.get_length());
         xport.release_send_buff(std::move(send_buff));
     }
 
     // Send the specified management transaction to the device and receive a response
-    const mgmt_payload _send_recv_mgmt_transaction(
-        chdr_ctrl_xport& xport, const mgmt_payload& transaction, double timeout = 0.1)
+    const mgmt_payload _send_recv_mgmt_transaction(chdr_ctrl_xport& xport,
+        const mgmt_payload& transaction,
+        double timeout = uhd::get_default_timeout(0.1))
     {
         auto my_epid = xport.get_epid();
         mgmt_payload send(transaction);

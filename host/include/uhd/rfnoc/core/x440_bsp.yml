@@ -4,23 +4,30 @@ family: ULTRASCALE
 
 parameters:
   RF_BW: 1600
-  NUM_PORTS_PER_RADIO: ${ 1 if parameters['RF_BW'] == 1600 else 4 }
+  NUM_PORTS_PER_RADIO: ${ 1 if parameters['RF_BW'] in (800, 1600) else 4 }
   ENABLE_DRAM: False
   NUM_DRAM_BANKS: 0
   NUM_DRAM_CHANS: 0
   DRAM_WIDTH: 64
-  RADIO_NIPC: 8
   FP_GPIO_BANK_WIDTH: 12
+  USE_FABRIC_RESAMPLERS: False
+  DISABLE_TX: False
+  ENABLE_CLOCK_WD: False
+  RADIO_NIPC: "${ 2 if parameters['USE_FABRIC_RESAMPLERS'] else 8 }"
 
 checks:
-  - condition: ${int(parameters['RF_BW'] in [200, 400, 1600])}
-    message: "RF_BW must be one of 200, 400, 1600 (is: ${parameters['RF_BW']})."
+  - condition: ${int(parameters['RF_BW'] in [200, 400, 800, 1600])}
+    message: "RF_BW must be one of 200, 400, 800, 1600 (is: ${parameters['RF_BW']})."
   - condition: ${not parameters['ENABLE_DRAM'] or int(parameters['NUM_DRAM_BANKS']) in [1, 2]}
     message: "NUM_DRAM_BANKS must be 1 or 2 when enabling DRAM (is: ${parameters['NUM_DRAM_BANKS']})."
   - condition: ${int(parameters['DRAM_WIDTH'] in [64, 128, 512])}
     message: "DRAM_WIDTH must be one of 64, 128, 512 (is: ${parameters['DRAM_WIDTH']})."
   - condition: ${0 <= int(parameters['NUM_DRAM_CHANS']) <= 8}
     message: "NUM_DRAM_CHANS must be between 0 and 8 (is: ${parameters['NUM_DRAM_CHANS']})."
+  - condition: ${(int(parameters['NUM_DRAM_BANKS']) == 0) == (int(parameters['NUM_DRAM_CHANS']) == 0)}
+    message: "NUM_DRAM_BANKS and NUM_DRAM_CHANS must both be zero or both be non-zero (are: ${parameters['NUM_DRAM_BANKS']}, ${parameters['NUM_DRAM_CHANS']})."
+  - condition: ${not parameters['ENABLE_DRAM'] or (int(parameters['NUM_DRAM_BANKS']) != 0 and int(parameters['NUM_DRAM_CHANS']) != 0)}
+    message: "ENABLE_DRAM requires non-zero NUM_DRAM_BANKS and NUM_DRAM_CHANS (are: ${parameters['NUM_DRAM_BANKS']}, ${parameters['NUM_DRAM_CHANS']})."
   - condition: ${any(c['srcblk'] == "_device_" and c['srcport'] == "chdr_dma_m" for c in config.connections) and any(c['dstblk'] == "_device_" and c['dstport'] == "chdr_dma_s" for c in config.connections)}
     message: |
       The CHDR DMA is not connected,
@@ -52,23 +59,28 @@ checks:
       connections:
         - {srcblk: eth_qsfp0, srcport: qsfp,       dstblk: _device_, dstport: qsfp0   }
     severity: warning
-  - condition: ${ parameters['RADIO_NIPC'] == 8 }
+  - condition: ${ parameters['RADIO_NIPC'] in [2, 8] }
     message: |
       The RADIO_NIPC value is not valid. The default values of RADIO_NIPC will
       be correct, so please remove the RADIO_NIPC parameter from the image core file.
     severity: error
-  - condition: ${ (parameters['NUM_PORTS_PER_RADIO'] == 1 and parameters['RF_BW'] == 1600) or (parameters['NUM_PORTS_PER_RADIO'] == 4 and parameters['RF_BW'] != 1600)}
+  - condition: ${ (parameters['NUM_PORTS_PER_RADIO'] == 1 and parameters['RF_BW'] in (800, 1600)) or (parameters['NUM_PORTS_PER_RADIO'] == 4 and parameters['RF_BW'] not in (800, 1600))}
     message: |
       The NUM_PORTS_PER_RADIO value is not valid. The default values of NUM_PORTS_PER_RADIO will
       be correct, so please remove the NUM_PORTS_PER_RADIO parameter from the image core file.
     severity: error
+  - condition: ${not (parameters['USE_FABRIC_RESAMPLERS'] and parameters['RF_BW'] != 200)}
+    message: "USE_FABRIC_RESAMPLERS is only valid when RF_BW is 200 (RF_BW is: ${parameters['RF_BW']})."
 
 make_defs:
   - RF_BW=${parameters['RF_BW']}
-  - RF_CORE_FULL=1
+  - RF_CORE_${"200M" if parameters['USE_FABRIC_RESAMPLERS'] else "FULL"}=1
   - DRAM_BANKS=${0 if not parameters['ENABLE_DRAM'] else parameters['NUM_DRAM_BANKS']}
   - DRAM_CH=${0 if not parameters['ENABLE_DRAM'] else parameters['NUM_DRAM_CHANS']}
   - DRAM_W=${parameters['DRAM_WIDTH']}
+  - ${"X440_2SPC_PS_RFDC_BD=1" if parameters['USE_FABRIC_RESAMPLERS'] else ""}
+  - DISABLE_TX=${1 if parameters['DISABLE_TX'] else 0}
+  - ENABLE_CLOCK_WD=${1 if parameters['ENABLE_CLOCK_WD'] else 0}
 
 generate_dts: True
 dts_includes:
@@ -93,6 +105,8 @@ clocks:
   index: 2
 - name: ce
   index: 3
+- name: fast_ce
+  index: 9
 - name: radio0
   index: 4
 - name: radio1
@@ -101,8 +115,10 @@ clocks:
   index: 6
 - name: radio1_2x
   index: 7
-- name: dram
+- name: dram0
   index: 8
+- name: dram1
+  index: 10
 
 io_ports:
   ctrlport_radio0:
@@ -162,12 +178,16 @@ io_ports:
   dram0:
     type: axi4_mm
     drive: slave
+    parameters:
+      num_ports: ${ max(1, int(config.device.parameters['NUM_DRAM_CHANS']) // int(config.device.parameters['NUM_DRAM_BANKS'])) if config.device.parameters['ENABLE_DRAM'] and int(config.device.parameters['NUM_DRAM_BANKS']) else 1 }
     rename:
       pattern: (.*)
       repl: dram0_\1
   dram1:
     type: axi4_mm
     drive: slave
+    parameters:
+      num_ports: ${ max(1, int(config.device.parameters['NUM_DRAM_CHANS']) // int(config.device.parameters['NUM_DRAM_BANKS'])) if config.device.parameters['ENABLE_DRAM'] and int(config.device.parameters['NUM_DRAM_BANKS']) else 1 }
     rename:
       pattern: (.*)
       repl: dram1_\1

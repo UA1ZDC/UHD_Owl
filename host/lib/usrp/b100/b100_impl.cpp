@@ -15,6 +15,8 @@
 #include <uhd/utils/safe_call.hpp>
 #include <uhd/utils/static.hpp>
 #include <uhdlib/usrp/common/apply_corrections.hpp>
+#include <uhdlib/utils/device_filter.hpp>
+#include <uhdlib/utils/narrow.hpp>
 #include <boost/format.hpp>
 #include <chrono>
 #include <cstdio>
@@ -114,16 +116,11 @@ static device_addrs_t b100_find(const device_addr_t& hint)
             new_addr["type"]   = "b100";
             new_addr["name"]   = mb_eeprom["name"];
             new_addr["serial"] = handle->get_serial();
-            // this is a found b100 when the hint serial and name match or blank
-            if ((not hint.has_key("name") or hint["name"] == new_addr["name"])
-                and (not hint.has_key("serial")
-                     or hint["serial"] == new_addr["serial"])) {
-                b100_addrs.push_back(new_addr);
-            }
+            b100_addrs.push_back(new_addr);
         }
     }
 
-    return b100_addrs;
+    return device_filter::filter_device_addrs(b100_addrs, hint);
 }
 
 /***********************************************************************
@@ -261,8 +258,8 @@ b100_impl_constructor_begin:
     data_xport_args["num_send_frames"] = device_addr.get("num_send_frames", "16");
 
     // let packet padder know the LUT size in number of words32
-    const size_t rx_lut_size =
-        size_t(data_xport_args.cast<double>("recv_frame_size", 0.0));
+    const uint32_t rx_lut_size =
+        uint32_t(data_xport_args.cast<double>("recv_frame_size", 0.0));
     _fifo_ctrl->poke32(TOREG(SR_PADDER + 0), rx_lut_size / sizeof(uint32_t));
 
     _data_transport = usb_zero_copy_make_wrapper(usb_zero_copy::make(handle, // identifier
@@ -380,11 +377,11 @@ b100_impl_constructor_begin:
     ////////////////////////////////////////////////////////////////////
     const size_t num_rx_dsps = _fifo_ctrl->peek32(REG_RB_NUM_RX_DSP);
     for (size_t dspno = 0; dspno < num_rx_dsps; dspno++) {
-        const size_t sr_off = dspno * 32;
+        const uint32_t sr_off = uhd::narrow_cast<uint32_t>(dspno * 32);
         _rx_dsps.push_back(rx_dsp_core_200::make(_fifo_ctrl,
             TOREG(SR_RX_DSP0 + sr_off),
             TOREG(SR_RX_CTRL0 + sr_off),
-            B100_RX_SID_BASE + dspno));
+            uhd::narrow_cast<uint32_t>(B100_RX_SID_BASE + dspno)));
 
         _rx_dsps[dspno]->set_link_rate(B100_LINK_RATE_BPS);
         _tree->access<double>(mb_path / "tick_rate")
@@ -569,8 +566,8 @@ b100_impl::~b100_impl(void)
 void b100_impl::check_fw_compat(void)
 {
     unsigned char data[4]; // useless data buffer
-    const uint16_t fw_compat_num =
-        _fx2_ctrl->usrp_control_read(VRQ_FW_COMPAT, 0, 0, data, sizeof(data));
+    const uint16_t fw_compat_num = static_cast<uint16_t>(
+        _fx2_ctrl->usrp_control_read(VRQ_FW_COMPAT, 0, 0, data, sizeof(data)));
     if (fw_compat_num != B100_FW_COMPAT_NUM) {
         throw uhd::runtime_error(
             str(boost::format(

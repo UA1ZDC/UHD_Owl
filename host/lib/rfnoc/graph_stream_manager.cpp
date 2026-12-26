@@ -8,9 +8,12 @@
 #include <uhd/utils/log.hpp>
 #include <uhdlib/rfnoc/graph_stream_manager.hpp>
 #include <uhdlib/rfnoc/link_stream_manager.hpp>
+#include <uhdlib/rfnoc/sep_info.hpp>
 #include <uhdlib/rfnoc/topo_graph.hpp>
 #include <uhdlib/transport/links.hpp>
 #include <boost/format.hpp>
+#include <algorithm>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <set>
@@ -237,18 +240,36 @@ public:
         }
     }
 
+    std::vector<sep_addr_t> get_control_seps(device_id_t dev_id) const override
+    {
+        auto control_sep_nodes = _tgraph->get_nodes([dev_id](detail::topo_node_t& node) {
+            return node.type == detail::topo_node_t::node_type::STRM_EP
+                   && (dev_id == NULL_DEVICE_ID || node.device_id == dev_id)
+                   && (detail::sep_info_t(node.extended_info).has_ctrl);
+        });
+
+        std::vector<sep_addr_t> ctrl_sep_addrs;
+        std::transform(control_sep_nodes.cbegin(),
+            control_sep_nodes.cend(),
+            std::back_inserter(ctrl_sep_addrs),
+            [](const detail::topo_node_t& node) { return node.get_addr(); });
+        std::sort(ctrl_sep_addrs.begin(), ctrl_sep_addrs.end());
+        return ctrl_sep_addrs;
+    }
+
 private:
-    //! Return the local device ID over which we can reach a destination
-    //
-    // \param dst_addr The destination address (device/instance pair) for which
-    //                 we are finding a local device ID
-    // \param adapter If provided (i.e., if not NULL_ADAPTER_ID) then only this
-    //                adapter index is used to find local device IDs. If it is
-    //                not given (i.e. if equal to NULL_ADAPTER_ID), then this
-    //                function will use heuristics to choose an adapter.
-    // \param link_type The type of link for which we're finding a local device
-    //                  ID. When \p adapter is NULL_ADAPTER_ID, then we use this
-    //                  in our heuristics for choosing an adapter.
+    /*! \brief Return the local device ID over which we can reach a destination.
+     *
+     * \param dst_addr The destination address (device/instance pair) for which
+     *                 we are finding a local device ID
+     * \param adapter If provided (i.e., if not NULL_ADAPTER_ID) then only this
+     *                adapter index is used to find local device IDs. If it is
+     *                not given (i.e. if equal to NULL_ADAPTER_ID), then this
+     *                function will use heuristics to choose an adapter.
+     * \param link_type The type of link for which we're finding a local device
+     *                  ID. When \p adapter is NULL_ADAPTER_ID, then we use this
+     *                  in our heuristics for choosing an adapter.
+     */
     device_id_t _check_dst_and_find_src(sep_addr_t dst_addr,
         uhd::transport::adapter_id_t adapter,
         uhd::transport::link_type_t link_type) const

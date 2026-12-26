@@ -18,11 +18,16 @@
 #include <uhd/utils/static.hpp>
 #include <uhdlib/transport/nirio/niusrprio_session.h>
 #include <uhdlib/transport/nirio/status.h>
+#include <uhdlib/utils/narrow.hpp>
 #include <boost/algorithm/string.hpp>
 #include <boost/property_tree/ptree.hpp>
 #include <boost/property_tree/xml_parser.hpp>
+#include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <span>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -35,14 +40,11 @@ using namespace uhd::transport;
  * Constants
  */
 #define X300_FPGA_BIN_SIZE_BYTES 15877916
-#define X300_FPGA_BIT_SIZE_BYTES 15878042
 #define X300_FPGA_PROG_UDP_PORT  49157
-#define X300_FLASH_SECTOR_SIZE   131072
-#define X300_PACKET_SIZE_BYTES   256
-#define X300_FPGA_SECTOR_START   32
-#define X300_MAX_RESPONSE_BYTES  128
-#define UDP_TIMEOUT              3
-#define FPGA_LOAD_TIMEOUT        15
+constexpr uint32_t X300_FLASH_SECTOR_SIZE = 131072;
+constexpr uint32_t X300_PACKET_SIZE_BYTES = 256;
+constexpr uint32_t X300_FPGA_SECTOR_START = 32;
+constexpr double UDP_TIMEOUT              = 3.0; // seconds
 
 /*
  * Bitstream header pattern
@@ -62,6 +64,53 @@ static const uint8_t X300_FPGA_BIT_HEADER[] = {0x00,
     0x01,
     0x61,
     0x00};
+
+
+/*
+ * Helpers
+ */
+struct bit_header_info_t
+{
+    size_t header_len; // bytes before the raw bistream
+    uint32_t bitstream_len; // value of the 'e' field in the header
+};
+
+/*
+ * Parse the xilinx .bit header. Layout:
+ *  [0..1]  length of the preamble field (0x0009)
+ *  [2..10] 9-byte preamble
+ *  [11.12] 0x0001
+ *  then tagged fields: 'a'..'d' = <tag><u16 BE len><data>, 'e' = <tag><u32 BE len>
+ * Returns std::nullopt if the buffer does not hold a complete, valid header.
+ */
+static std::optional<bit_header_info_t> parse_bit_header(std::span<const uint8_t> data)
+{
+    if (data.size() < std::size(X300_FPGA_BIT_HEADER)
+        || !std::ranges::equal(
+            data.first(std::size(X300_FPGA_BIT_HEADER)), X300_FPGA_BIT_HEADER)) {
+        return std::nullopt;
+    }
+
+    size_t pos = 13;
+    while (pos < data.size()) {
+        const char tag = static_cast<char>(data[pos++]);
+        if (tag == 'e') {
+            if (pos + 4 > data.size()) {
+                return std::nullopt;
+            }
+            const uint32_t bitstream_len =
+                (uint32_t(data[pos]) << 24) | (uint32_t(data[pos + 1]) << 16)
+                | (uint32_t(data[pos + 2]) << 8) | uint32_t(data[pos + 3]);
+            return bit_header_info_t{pos + 4, bitstream_len};
+        }
+        if (tag < 'a' || tag > 'd' || pos + 2 > data.size()) {
+            return std::nullopt;
+        }
+        const size_t field_len = (size_t(data[pos]) << 8) | data[pos + 1];
+        pos += 2 + field_len;
+    }
+    return std::nullopt;
+}
 
 /*
  * Packet structure
@@ -155,16 +204,32 @@ static void x300_validate_image(x300_session_t& session)
          */
         if (!session.ethernet)
             session.bitstream.clear();
-    } else if (extension == ".bin" or extension == ".bit") {
-        uint32_t max_size = (extension == ".bin") ? X300_FPGA_BIN_SIZE_BYTES
-                                                  : X300_FPGA_BIT_SIZE_BYTES;
-
+    } else if (extension == ".bin") {
         session.size = fs::file_size(session.filepath);
-        if (session.size > max_size) {
+        if (session.size > X300_FPGA_BIN_SIZE_BYTES) {
             throw uhd::runtime_error(
                 str(boost::format("The specified FPGA image is too large: %d vs. %d")
-                    % session.size % max_size));
-            return;
+                    % session.size % X300_FPGA_BIN_SIZE_BYTES));
+        }
+    } else if (extension == ".bit") {
+        session.size = fs::file_size(session.filepath);
+
+        std::vector<uint8_t> hdr(X300_PACKET_SIZE_BYTES);
+        std::ifstream f(session.filepath, std::ios::binary);
+        f.read(reinterpret_cast<char*>(hdr.data()), hdr.size());
+        hdr.resize(static_cast<size_t>(f.gcount()));
+        const auto info = parse_bit_header(hdr);
+        if (!info) {
+            throw uhd::runtime_error("Invalid or truncated .bit file header.");
+        }
+
+        const size_t payload = session.size - info->header_len;
+        if (payload != info->bitstream_len || payload > X300_FPGA_BIN_SIZE_BYTES) {
+            throw uhd::runtime_error(str(
+                boost::format("Invalid FPGA image: header length %d, bitstream length %d "
+                              "(header says %d), max %d")
+                % info->header_len % payload % info->bitstream_len
+                % X300_FPGA_BIN_SIZE_BYTES));
         }
     } else {
         throw uhd::runtime_error(
@@ -354,9 +419,11 @@ static void x300_ethernet_load(x300_session_t& session)
 
             // Set burn location
             pkt_out.sector =
-                htonx<uint32_t>(X300_FPGA_SECTOR_START + (i / X300_FLASH_SECTOR_SIZE));
-            pkt_out.index = htonx<uint32_t>((j % X300_FLASH_SECTOR_SIZE) / 2);
-            pkt_out.size  = htonx<uint32_t>(X300_PACKET_SIZE_BYTES / 2);
+                htonx<uint32_t>(X300_FPGA_SECTOR_START
+                                + (static_cast<uint32_t>(i) / X300_FLASH_SECTOR_SIZE));
+            pkt_out.index =
+                htonx<uint32_t>((static_cast<uint32_t>(j) % X300_FLASH_SECTOR_SIZE) / 2);
+            pkt_out.size = htonx<uint32_t>(X300_PACKET_SIZE_BYTES / 2);
 
             // Read next piece of image
             memset(pkt_out.data8, 0, X300_PACKET_SIZE_BYTES);
@@ -482,10 +549,18 @@ static void x300_ethernet_read(x300_session_t& session)
         pkt_in->data16[k] = htonx<uint16_t>(pkt_in->data16[k]);
     }
 
-    // Assume the largest size first
-    size_t image_size = X300_FPGA_BIT_SIZE_BYTES;
-    size_t sectors    = (image_size / X300_FLASH_SECTOR_SIZE);
-    std::string extension(".bit");
+    size_t image_size = X300_FPGA_BIN_SIZE_BYTES;
+    std::string extension(".bin");
+
+    const auto info = parse_bit_header(std::span{pkt_in->data8});
+    if (info) {
+        image_size = info->header_len + info->bitstream_len;
+        extension  = ".bit";
+    } else {
+        std::cout << "-- No *.bit header detected, FPGA image is a raw stream (*.bin)!"
+                  << std::endl;
+    }
+    size_t sectors = image_size / X300_FLASH_SECTOR_SIZE;
 
     // Check for the beginning header sequence to determine
     // the total amount of data (.bit vs .bin) on the flash
@@ -526,9 +601,10 @@ static void x300_ethernet_read(x300_session_t& session)
         // Each packet
         while (pkt_count < image_size and pkt_count < (i + X300_FLASH_SECTOR_SIZE)) {
             // Set burn location
-            pkt_out.sector =
-                htonx<uint32_t>(X300_FPGA_SECTOR_START + (i / X300_FLASH_SECTOR_SIZE));
-            pkt_out.index = htonx<uint32_t>((pkt_count % X300_FLASH_SECTOR_SIZE) / 2);
+            pkt_out.sector = htonx<uint32_t>(uhd::narrow_cast<uint32_t>(
+                X300_FPGA_SECTOR_START + (i / X300_FLASH_SECTOR_SIZE)));
+            pkt_out.index  = htonx<uint32_t>(
+                uhd::narrow_cast<uint32_t>((pkt_count % X300_FLASH_SECTOR_SIZE) / 2));
 
             len =
                 x300_send_and_recv(session.read_xport, flags, &pkt_out, session.data_in);

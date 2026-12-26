@@ -11,7 +11,6 @@
 #include <uhd/types/serial.hpp>
 #include <uhd/types/wb_iface.hpp>
 #include <uhd/utils/noncopyable.hpp>
-#include <boost/utility.hpp>
 #include <memory>
 
 class i2c_core_200 : uhd::noncopyable, public uhd::i2c_iface
@@ -22,5 +21,6 @@ public:
     ~i2c_core_200(void) override = 0;
 
     //! makes a new i2c core from iface and slave base
-    static sptr make(uhd::wb_iface::sptr iface, const size_t base, const size_t readback);
+    static sptr make(
+        uhd::wb_iface::sptr iface, const uint32_t base, const uint32_t readback);
 };

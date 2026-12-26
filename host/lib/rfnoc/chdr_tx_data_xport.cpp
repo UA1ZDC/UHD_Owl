@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 
+#include <uhd/exception.hpp>
 #include <uhd/rfnoc/chdr_types.hpp>
 #include <uhd/utils/log.hpp>
 #include <uhdlib/rfnoc/chdr_tx_data_xport.hpp>
@@ -11,6 +12,8 @@
 #include <uhdlib/rfnoc/rfnoc_common.hpp>
 #include <uhdlib/transport/io_service.hpp>
 #include <uhdlib/transport/link_if.hpp>
+#include <uhdlib/utils/narrow.hpp>
+#include <string>
 
 using namespace uhd;
 using namespace uhd::rfnoc;
@@ -42,6 +45,7 @@ chdr_tx_data_xport::chdr_tx_data_xport(uhd::transport::io_service::sptr io_srv,
     , _epid(epids.first)
     , _chdr_w_bytes(chdr_w_to_bits(pkt_factory.get_chdr_w()) / 8)
     , _frame_size(send_link->get_send_frame_size())
+    , _fc_params(fc_params)
     , _disconnect(disconnect)
 {
     UHD_LOG_TRACE("XPORT::TX_DATA_XPORT",
@@ -57,9 +61,13 @@ chdr_tx_data_xport::chdr_tx_data_xport(uhd::transport::io_service::sptr io_srv,
     _hdr_len = _send_packet->calculate_payload_offset(chdr::PKT_TYPE_DATA_WITH_TS);
     UHD_ASSERT_THROW(_hdr_len);
 
+    const bool fc_disabled = _fc_params.buff_capacity.bytes == 0
+                             && _fc_params.buff_capacity.packets == 0;
+
     // Now create the send I/O we will use for data
-    auto send_cb = [this](buff_t::uptr buff, transport::send_link_if* send_link) {
-        this->_send_callback(std::move(buff), send_link);
+    auto send_cb = [this, fc_disabled](
+                       buff_t::uptr buff, transport::send_link_if* send_link) {
+        this->_send_callback(std::move(buff), send_link, fc_disabled);
     };
 
     auto recv_cb = [this](buff_t::uptr& buff,
@@ -68,7 +76,13 @@ chdr_tx_data_xport::chdr_tx_data_xport(uhd::transport::io_service::sptr io_srv,
         return this->_recv_callback(buff, recv_link, send_link);
     };
 
-    auto fc_cb = [this](size_t num_bytes) { return this->_fc_callback(num_bytes); };
+    std::function<bool(size_t)> fc_cb;
+    if (fc_disabled) {
+        // Flow control is disabled, always return true
+        fc_cb = [](size_t) { return true; };
+    } else {
+        fc_cb = [this](size_t num_bytes) { return this->_fc_callback(num_bytes); };
+    }
 
     // Needs just a single recv frame for strs packets
     _send_io = io_srv->make_send_client(send_link,
@@ -157,7 +171,11 @@ static std::pair<chdr_tx_data_xport::fc_params_t, chdr::strc_payload> configure_
         fc_cb);
 
     // Function to send a strc init
-    auto send_strc_init = [&send_io, epids, &strc_packet, &strc_pyld](
+    auto send_strc_init = [&send_io,
+                              epids,
+                              &strc_packet,
+                              &strc_pyld,
+                              frame_size = send_link->get_send_frame_size()](
                               const stream_buff_params_t fc_freq = {0, 0}) {
         frame_buff::uptr buff = send_io->get_send_buff(0);
 
@@ -173,7 +191,7 @@ static std::pair<chdr_tx_data_xport::fc_params_t, chdr::strc_payload> configure_
 
         strc_pyld.num_bytes = fc_freq.bytes;
         strc_pyld.num_pkts  = fc_freq.packets;
-        strc_packet->refresh(buff->data(), header, strc_pyld);
+        strc_packet->refresh(buff->data(), frame_size, header, strc_pyld);
 
         const size_t size = header.get_length();
         buff->set_packet_size(size);
@@ -227,18 +245,34 @@ static std::pair<chdr_tx_data_xport::fc_params_t, chdr::strc_payload> configure_
     UHD_LOG_TRACE("XPORT::TX_DATA_XPORT",
         "Received strs initializing buffer capacity to " << capacity.bytes << " bytes");
 
-    // Calculate the requested fc_freq parameters
-    stream_buff_params_t fc_freq = {
-        static_cast<uint64_t>(std::ceil(double(capacity.bytes) * fc_freq_ratio)),
-        static_cast<uint32_t>(std::ceil(double(capacity.packets) * fc_freq_ratio))};
+    // Check if TX flow control is enabled. Default to true (enabled).
+    const bool enable_fc = uhd::cast::from_str<bool>(xport_args.get("enable_fc", "1"));
 
-    const size_t headroom_bytes =
-        static_cast<uint64_t>(std::ceil(double(capacity.bytes) * fc_headroom_ratio));
-    const size_t headroom_packets =
-        static_cast<uint32_t>(std::ceil(double(capacity.packets) * fc_headroom_ratio));
+    // If flow control is explicitly disabled, then set fc_freq to zero to effectively
+    // disable it.
+    stream_buff_params_t fc_freq = {0, 0};
 
-    fc_freq.bytes -= headroom_bytes;
-    fc_freq.packets -= headroom_packets;
+    if (enable_fc) {
+        // Use user-specified values if passed in via stream args
+        capacity.bytes = xport_args.cast<uint64_t>("fc_capacity_bytes", capacity.bytes);
+        capacity.packets =
+            xport_args.cast<uint32_t>("fc_capacity_packets", capacity.packets);
+
+        // Calculate the requested fc_freq parameters
+        fc_freq = {
+            static_cast<uint64_t>(std::ceil(double(capacity.bytes) * fc_freq_ratio)),
+            static_cast<uint32_t>(std::ceil(double(capacity.packets) * fc_freq_ratio))};
+
+        const uint64_t headroom_bytes =
+            static_cast<uint64_t>(std::ceil(double(capacity.bytes) * fc_headroom_ratio));
+        const uint32_t headroom_packets = static_cast<uint32_t>(
+            std::ceil(double(capacity.packets) * fc_headroom_ratio));
+
+        fc_freq.bytes -= headroom_bytes;
+        fc_freq.packets -= headroom_packets;
+    } else {
+        capacity = {0, 0};
+    }
 
     // Send a strc init to configure fc freq
     send_strc_init(fc_freq);
@@ -277,6 +311,7 @@ chdr_tx_data_xport::configure_sep(io_service::sptr io_srv,
         local_epid,
         1, // num_send_frames
         1, // num_recv_frames
+        send_link->get_send_frame_size(),
         disconnect);
 
     // Setup a route to the EPID
@@ -293,4 +328,34 @@ chdr_tx_data_xport::configure_sep(io_service::sptr io_srv,
         xport_args,
         fc_freq_ratio,
         fc_headroom_ratio);
+}
+
+uhd::device_addr_t chdr_tx_data_xport::get_xport_info() const
+{
+    uhd::device_addr_t info;
+    info["mtu"]                   = std::to_string(_mtu);
+    info["frame_size"]            = std::to_string(_frame_size);
+    info["src_epid"]              = std::to_string(_epid);
+    info["dst_epid"]              = std::to_string(_send_header.get_dst_epid());
+    info["send_capacity_bytes"]   = std::to_string(_fc_params.buff_capacity.bytes);
+    info["send_capacity_packets"] = std::to_string(_fc_params.buff_capacity.packets);
+
+    // For TX transport, flow control mode is determined by buffer capacity
+    // TX sends strc packets for resync, so if buff_capacity is non-zero, FC is enabled
+    if (_fc_params.buff_capacity.bytes == 0 && _fc_params.buff_capacity.packets == 0) {
+        info["fc_mode"] = "off";
+    } else {
+        // TX uses buffer-based flow control - mode depends on non-zero capacity field
+        if (_fc_params.buff_capacity.packets > 0
+            && _fc_params.buff_capacity.bytes == MAX_FC_CAPACITY_BYTES) {
+            info["fc_mode"] = "packet";
+        } else if (_fc_params.buff_capacity.bytes > 0
+                   && _fc_params.buff_capacity.packets == MAX_FC_CAPACITY_PKTS) {
+            info["fc_mode"] = "byte";
+        } else {
+            info["fc_mode"] = "mixed";
+        }
+    }
+
+    return info;
 }

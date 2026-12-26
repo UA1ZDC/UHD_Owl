@@ -5,6 +5,7 @@
 //
 
 #include <uhd/utils/log.hpp>
+#include <uhd/utils/platform.hpp>
 #include <uhd/utils/safe_call.hpp>
 #include <uhdlib/transport/adapter.hpp>
 #include <uhdlib/transport/links.hpp>
@@ -24,22 +25,7 @@ using namespace uhd::niusrprio;
  *****************************************************************************/
 namespace {
 
-#if defined(_WIN32) || defined(__WIN32__) || defined(WIN32)
-#    include <windows.h>
-size_t get_page_size()
-{
-    SYSTEM_INFO si;
-    GetSystemInfo(&si);
-    return si.dwPageSize;
-}
-#else
-#    include <unistd.h>
-size_t get_page_size()
-{
-    return size_t(sysconf(_SC_PAGESIZE));
-}
-#endif
-const size_t page_size = get_page_size();
+const size_t page_size = uhd::get_page_size();
 
 } // namespace
 
@@ -198,13 +184,13 @@ nirio_link::sptr nirio_link::make(uhd::niusrprio::niusrprio_session::sptr fpga_s
     // and throw an error if they conflict.
 
     // RX
-    link_params.recv_frame_size =
-        size_t(hints.cast<double>("recv_frame_size", default_params.recv_frame_size));
+    link_params.recv_frame_size = size_t(hints.cast<double>(
+        "recv_frame_size", static_cast<double>(default_params.recv_frame_size)));
 
-    size_t usr_num_recv_frames = static_cast<size_t>(
-        hints.cast<double>("num_recv_frames", double(default_params.num_recv_frames)));
-    size_t usr_recv_buff_size = static_cast<size_t>(
-        hints.cast<double>("recv_buff_size", double(default_params.recv_buff_size)));
+    size_t usr_num_recv_frames = static_cast<size_t>(hints.cast<double>(
+        "num_recv_frames", static_cast<double>(default_params.num_recv_frames)));
+    size_t usr_recv_buff_size  = static_cast<size_t>(hints.cast<double>(
+        "recv_buff_size", static_cast<double>(default_params.recv_buff_size)));
 
     if (hints.has_key("recv_buff_size")) {
         if (usr_recv_buff_size % page_size != 0) {
@@ -250,13 +236,13 @@ nirio_link::sptr nirio_link::make(uhd::niusrprio::niusrprio_session::sptr fpga_s
     }
 
     // TX
-    link_params.send_frame_size =
-        size_t(hints.cast<double>("send_frame_size", default_params.send_frame_size));
+    link_params.send_frame_size = size_t(hints.cast<double>(
+        "send_frame_size", static_cast<double>(default_params.send_frame_size)));
 
-    size_t usr_num_send_frames = static_cast<size_t>(
-        hints.cast<double>("num_send_frames", default_params.num_send_frames));
-    size_t usr_send_buff_size = static_cast<size_t>(
-        hints.cast<double>("send_buff_size", default_params.send_buff_size));
+    size_t usr_num_send_frames = static_cast<size_t>(hints.cast<double>(
+        "num_send_frames", static_cast<double>(default_params.num_send_frames)));
+    size_t usr_send_buff_size  = static_cast<size_t>(hints.cast<double>(
+        "send_buff_size", static_cast<double>(default_params.send_buff_size)));
 
     if (hints.has_key("send_buff_size")) {
         if (usr_send_buff_size % page_size != 0) {

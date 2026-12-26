@@ -23,6 +23,7 @@
 #define UHD_USRP_MULTI_USRP_LO_CONFIG_API
 #define UHD_USRP_MULTI_USRP_TX_LO_CONFIG_API
 #define UHD_USRP_MULTI_USRP_POWER_LEVEL
+#define UHD_USRP_MULTI_USRP_GET_DEVICE_ARGS_API
 
 #include <uhd/config.hpp>
 #include <uhd/device.hpp>
@@ -139,6 +140,10 @@ public:
     /*! Return a reference to the property tree
      */
     virtual uhd::property_tree::sptr get_tree(void) const = 0;
+
+    /*! Return the device arguments used to create this MultiUSRP instance
+     */
+    virtual uhd::device_addr_t get_device_args(void) const = 0;
 
     //! Convenience method to get a RX streamer. See also uhd::device::get_rx_stream().
     virtual rx_streamer::sptr get_rx_stream(const stream_args_t& args) = 0;
@@ -657,11 +662,37 @@ public:
      * The lifetime of the radio is linked to the lifetime of the device object,
      * so storing a reference from this function is not allowed.
      *
-     * \param chan The channel index
+     * This overload uses the RX subdevice specification. Use the
+     * direction-aware overload to access the radio for a TX channel.
+     * If the TX and RX subdevice specifications are identical, this method
+     * is safe to use.
+     *
+     * \param chan The RX channel index
      * \returns A reference to the radio block matching the given channel
      * \throws uhd::not_implemented_error if not on an RFNoC device.
+     * \throws uhd::key_error if `chan` is not a valid channel number.
      */
     virtual uhd::rfnoc::radio_control& get_radio_control(const size_t chan = 0) = 0;
+
+    /*! Get direct access to the RFNoC radio for a channel and direction.
+     *
+     * The channel is resolved using the RX or TX subdevice specification,
+     * according to \p trx. These specifications may map the same channel index
+     * to different radios. The restrictions of get_radio_control(size_t) apply
+     * to this overload as well.
+     *
+     * When accessing a feature that takes a radio-local channel index, use
+     * get_rx_radio_channel() or get_tx_radio_channel() for the same direction.
+     *
+     * \param trx The direction (RX_DIRECTION or TX_DIRECTION)
+     * \param chan The channel index in the specified direction
+     * \returns A reference to the radio block matching the direction and channel
+     * \throws uhd::value_error if the direction is not RX_DIRECTION or TX_DIRECTION.
+     * \throws uhd::not_implemented_error if not on an RFNoC device.
+     * \throws uhd::key_error if `chan` is not a valid channel number.
+     */
+    virtual uhd::rfnoc::radio_control& get_radio_control(
+        const direction_t trx, const size_t chan = 0) = 0;
 
     /*! Get a handle to any RF extension objects which may exist.
      *

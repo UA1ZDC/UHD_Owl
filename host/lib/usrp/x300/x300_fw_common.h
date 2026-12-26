@@ -22,7 +22,7 @@ extern "C" {
 #define X300_REVISION_COMPAT   7
 #define X300_REVISION_MIN      2
 #define X300_FW_COMPAT_MAJOR   6
-#define X300_FW_COMPAT_MINOR   1
+#define X300_FW_COMPAT_MINOR   2
 #define X300_FPGA_COMPAT_MAJOR 0x27
 #define X300_FPGA_COMPAT_MINOR 0x00
 
@@ -42,7 +42,7 @@ extern "C" {
 #define X300_FW_SHMEM_ROUTE_MAP_LEN  12
 #define X300_FW_SHMEM_IDENT          13 // (13-39) EEPROM values in use
 #define X300_FW_SHMEM_DEBUG          128
-#define X300_FW_SHMEM_ADDR(offset)   X300_FW_SHMEM_BASE + (4 * (offset))
+#define X300_FW_SHMEM_ADDR(offset)   uint32_t(X300_FW_SHMEM_BASE + (4 * (offset)))
 
 #define X300_FW_NUM_BYTES      (1 << 15) // 64k
 #define X300_FW_COMMS_MTU      (1 << 13) // 8k

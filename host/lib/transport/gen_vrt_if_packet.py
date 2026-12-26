@@ -47,7 +47,7 @@ static pred_table_type get_pred_unpack_table(void)
 {
     pred_table_type table(1 << 9, 0); //only 9 bits useful here (20-28)
     for (size_t i = 0; i < table.size(); i++){
-        uint32_t vrt_hdr_word = i << 20;
+        uint32_t vrt_hdr_word = static_cast<uint32_t>(i) << 20;
         if(vrt_hdr_word & ${hex(0x1 << 28)}) table[i] |= ${hex(sid_p)};
         if(vrt_hdr_word & ${hex(0x1 << 27)}) table[i] |= ${hex(cid_p)};
         if(vrt_hdr_word & ${hex(0x3 << 22)}) table[i] |= ${hex(tsi_p)};
@@ -349,14 +349,16 @@ def parse_tmpl(_tmpl_text, **kwargs):
 
 if __name__ == '__main__':
     import sys
-    open(sys.argv[1], 'w').write(parse_tmpl(
-        TMPL_TEXT,
-        file=__file__,
-        sid_p = 0b0000001,
-        cid_p = 0b0000010,
-        tsi_p = 0b0000100,
-        tsf_p = 0b0001000,
-        tlr_p = 0b0010000,
-        sob_p = 0b0100000,
-        eob_p = 0b1000000,
-    ))
+
+    with open(sys.argv[1], 'w') as f:
+        f.write(parse_tmpl(
+            TMPL_TEXT,
+            file=__file__,
+            sid_p = 0b0000001,
+            cid_p = 0b0000010,
+            tsi_p = 0b0000100,
+            tsf_p = 0b0001000,
+            tlr_p = 0b0010000,
+            sob_p = 0b0100000,
+            eob_p = 0b1000000,
+        ))

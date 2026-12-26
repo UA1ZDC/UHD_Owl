@@ -7,6 +7,7 @@
 
 #include <uhd/error.h>
 #include <uhd/usrp/dboard_eeprom.h>
+#include <uhdlib/utils/c_str_copy.hpp>
 #include <string.h>
 #include <boost/format.hpp>
 
@@ -25,7 +26,7 @@ uhd_error uhd_dboard_eeprom_get_id(
 {
     UHD_SAFE_C_SAVE_ERROR(
         h, std::string dboard_id_cpp = h->dboard_eeprom_cpp.id.to_string();
-        strncpy(id_out, dboard_id_cpp.c_str(), strbuffer_len);)
+        uhd::c_str_copy(id_out, strbuffer_len, dboard_id_cpp);)
 }
 
 uhd_error uhd_dboard_eeprom_set_id(uhd_dboard_eeprom_handle h, const char* id)
@@ -38,7 +39,7 @@ uhd_error uhd_dboard_eeprom_get_serial(
     uhd_dboard_eeprom_handle h, char* id_out, size_t strbuffer_len)
 {
     UHD_SAFE_C_SAVE_ERROR(h, std::string dboard_serial_cpp = h->dboard_eeprom_cpp.serial;
-                          strncpy(id_out, dboard_serial_cpp.c_str(), strbuffer_len);)
+                          uhd::c_str_copy(id_out, strbuffer_len, dboard_serial_cpp);)
 }
 
 uhd_error uhd_dboard_eeprom_set_serial(uhd_dboard_eeprom_handle h, const char* serial)
@@ -46,9 +47,11 @@ uhd_error uhd_dboard_eeprom_set_serial(uhd_dboard_eeprom_handle h, const char* s
     UHD_SAFE_C_SAVE_ERROR(h, h->dboard_eeprom_cpp.serial = serial;)
 }
 
-//! Convert a string into an int. If that doesn't work, craft our own exception
-// instead of using the Boost exception. We need to put this separate from the
-// caller function because of macro expansion.
+/*! \brief Convert a string into an int.
+ *
+ * If that doesn't work, craft our own exception instead of using the Boost exception. We
+ * need to put this separate from the caller function because of macro expansion.
+ */
 int _convert_rev_with_exception(const std::string& rev_str)
 {
     try {
@@ -76,6 +79,5 @@ uhd_error uhd_dboard_eeprom_set_revision(uhd_dboard_eeprom_handle h, int revisio
 uhd_error uhd_dboard_eeprom_last_error(
     uhd_dboard_eeprom_handle h, char* error_out, size_t strbuffer_len)
 {
-    UHD_SAFE_C(memset(error_out, '\0', strbuffer_len);
-               strncpy(error_out, h->last_error.c_str(), strbuffer_len);)
+    UHD_SAFE_C(uhd::c_str_copy(error_out, strbuffer_len, h->last_error);)
 }

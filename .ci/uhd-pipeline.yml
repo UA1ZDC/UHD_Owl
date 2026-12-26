@@ -16,6 +16,10 @@ parameters:
   # Force-enable/disable MPM builds...
   # ... for all devs: mpm.build.all
   #
+  # Firmware builds: firmware.build.all, firmware.build.fx3,
+  # firmware.build.x3xx, firmware.build.octoclock
+  # X3xx firmware selections also build X300/X310 FPGA images.
+  #
   # Force-enable/disable FPGA images builds...
   # ... all FPGAs:   fpga.usrp3.all
   # ... E31X FPGAs:  fpga.usrp3.e31x
@@ -34,7 +38,7 @@ parameters:
 - name: add_tests
   displayName: Force-enable modules
   type: string
-  default: "none"
+  default: "uhd.build.all"
 - name: remove_tests
   displayName: Force-disable modules
   type: string
@@ -83,6 +87,10 @@ parameters:
   type: boolean
   displayName: Build x4xx image
   default: true
+- name: ext_fpga
+  type: boolean
+  displayName: Use pipeline FPGA build
+  default: true
   # This is the source of FPGA images only if they're not being built in this
   # pipeline. If they are being built, the source is the pipeline itself.
 - name: fpga_imgs_source
@@ -114,6 +122,10 @@ parameters:
   - 'files.ettus.com (Public)'
   displayName: Published Package Access
   default: 'Internal'
+- name: selected_streaming_tests
+  type: string
+  displayName: Streaming Tests Multi-Select (comma-separated)
+  default: 'B206,B210,B310,X310_XG,X410_CG_400,X410_UC_200,X440_CG_400,X440_CG_1600'
 
 trigger:
   batch: true
@@ -126,6 +138,7 @@ trigger:
     - host
     - mpm
     - fpga
+    - firmware
     - .ci
     - images/manifest.txt
     exclude:
@@ -157,3 +170,5 @@ extends:
     publish_int_files: true
     package_and_publish_images: ${{ parameters.package_and_publish_images }}
     package_access: ${{ parameters.package_access }}
+    # Test parameters
+    selected_streaming_tests: ${{ parameters.selected_streaming_tests }}

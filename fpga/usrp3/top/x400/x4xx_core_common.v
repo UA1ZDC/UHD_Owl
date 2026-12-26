@@ -148,8 +148,8 @@ module x4xx_core_common #(
   input  wire                       noc_reset_sync_failed,
   output wire  [7:0]                sysref_wait_cycles,
 
-  output wire [NUM_TIMEKEEPERS-1:0] adc_reset_pulse,
-  output wire [NUM_TIMEKEEPERS-1:0] dac_reset_pulse,
+  output wire [NUM_TIMEKEEPERS-1:0] rx_gearbox_reset,
+  output wire [NUM_TIMEKEEPERS-1:0] tx_gearbox_reset,
 
   // Radio state for ATR control
   input wire [NUM_DBOARDS*NUM_CH_PER_DB-1:0] tx_running,
@@ -443,7 +443,7 @@ module x4xx_core_common #(
       ) ctrlport_timer_i (
         .clk                      (radio_clk[db_i]),
         .rst                      (radio_rst[db_i]),
-     `ifdef X440
+     `ifndef X410
         .time_now                 (radio_time[64*db_i+:64]),
         .time_now_stb             (sample_rx_stb[db_i]),
      `else
@@ -695,8 +695,8 @@ module x4xx_core_common #(
     .nco_reset_done                   (nco_reset_done),
     .noc_reset_sync_failed            (noc_reset_sync_failed),
     .sysref_wait_cycles               (sysref_wait_cycles),
-    .adc_reset_pulse                  (adc_reset_pulse),
-    .dac_reset_pulse                  (dac_reset_pulse)
+    .rx_gearbox_reset                 (rx_gearbox_reset),
+    .tx_gearbox_reset                 (tx_gearbox_reset)
   );
 
 

@@ -15,14 +15,18 @@
 
 namespace uhd { namespace rfnoc { namespace x400 {
 
-//! Control class for the RFDC components of a single daughterboard
-//
-// This class controls the NCOs and other RFDC settings. The corresponding FPGA
-// module is rfdc_timing_control.sv.
+/*! \brief Control class for the RFDC components of a single daughterboard.
+ *
+ * This class controls the NCOs and other RFDC settings. The corresponding FPGA
+ * module is rfdc_timing_control.sv.
+ */
 class rfdc_control
 {
 public:
     using sptr = std::shared_ptr<rfdc_control>;
+
+    //! Default SYSREF wait time for an NCO reset, in SYSREF cycles
+    static constexpr uint32_t DEFAULT_SYSREF_WAIT_CYCLES = 14;
 
     struct regmap
     {
@@ -51,33 +55,47 @@ public:
 
     rfdc_control(uhd::memmap32_iface_timed&& iface, const std::string& log_id);
 
-    //! Reset the listed NCOs
-    //
-    // All NCOs that are listed in \p ncos are reset synchronously.
-    //
-    // \param ncos A list of NCOs that shall be reset at the given time
-    // \param time The time at which the reset shall occur
+    /*! \brief Reset the listed NCOs.
+     *
+     * All NCOs that are listed in \p ncos are reset synchronously.
+     *
+     * \param ncos A list of NCOs that shall be reset at the given time
+     * \param time The time at which the reset shall occur
+     */
     void reset_ncos(const std::vector<rfdc_type>& ncos, const uhd::time_spec_t& time);
 
-    //! Reset the listed gearboxes
-    //
-    // All gearboxes that are listed in \p gearboxes are reset synchronously.
-    //
-    // \param gearboxes A list of gearboxes that shall be reset at the given time
-    // \param time The time at which the reset shall occur. Note: If \p time is
-    //             set to ASAP, the resets will still occur synchronously, but
-    //             at a non-deterministic time. This will suffice for synchronizing
-    //             gearboxes on a single device.
+    /*! \brief Reset the listed gearboxes.
+     *
+     * All gearboxes that are listed in \p gearboxes are reset synchronously.
+     *
+     * \param gearboxes A list of gearboxes that shall be reset at the given time
+     * \param time The time at which the reset shall occur. Note: If \p time is
+     *             set to ASAP, the resets will still occur synchronously, but
+     *             at a non-deterministic time. This will suffice for synchronizing
+     *             gearboxes on a single device.
+     */
     void reset_gearboxes(
         const std::vector<rfdc_type>& gearboxes, const uhd::time_spec_t& time);
 
     //! Return true if the NCO is out of reset
     bool get_nco_reset_done();
 
-    //! Set an NCO to a specific frequency
-    //
-    // \param nco Which NCO to re-tune
-    // \param freq the new frequency to tune it to (in Hz)
+    //! Return true if the failure flag is NOT set and the NCO is out of reset
+    bool get_nco_good();
+
+    /*! Return true if the NCO fail flag is NOT set
+     *
+     * Note: The logic inversion is to stay consistent with the previous
+     * get_nco_*() methods; in all three cases we return 'true' if we have a
+     * positive status.
+     */
+    bool get_nco_no_fail();
+
+    /*! \brief Set an NCO to a specific frequency.
+     *
+     * \param nco Which NCO to re-tune
+     * \param freq The new frequency to tune it to (in Hz)
+     */
     double set_nco_freq(const rfdc_type nco, const double freq);
 
 private:

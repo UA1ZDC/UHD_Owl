@@ -273,7 +273,7 @@ void zbx_tx_gain_expert::resolve()
     // Now we do the overall gain setting
     // Look up DSA values by gain
     _gain_out             = ZBX_TX_GAIN_RANGE.clip(_gain_in, true);
-    const size_t gain_idx = _gain_out / TX_GAIN_STEP;
+    const size_t gain_idx = static_cast<size_t>(_gain_out / TX_GAIN_STEP);
     // Clip _frequency to valid ZBX range to avoid errors in the scenario when user
     // manually configures LO frequencies and causes an illegal overall frequency
     auto dsa_settings =
@@ -304,7 +304,7 @@ void zbx_rx_gain_expert::resolve()
     }
     // Now we do the overall gain setting
     // Look up DSA values by gain
-    const size_t gain_idx = _gain_out / RX_GAIN_STEP;
+    const size_t gain_idx = static_cast<size_t>(_gain_out / RX_GAIN_STEP);
     // Clip _frequency to valid ZBX range to avoid errors in the scenario when user
     // manually configures LO frequencies and causes an illegal overall frequency
     auto dsa_settings =
@@ -370,9 +370,12 @@ void zbx_tx_programming_expert::resolve()
             zbx_lo_ctrl::lo_string_to_enum(TX_DIRECTION, _chan, ZBX_LO2),
             _lo2_source);
 
-        _cpld->set_tx_rf_filter(_chan, idx, _rf_filter);
-        _cpld->set_tx_if1_filter(_chan, idx, _if1_filter);
-        _cpld->set_tx_if2_filter(_chan, idx, _if2_filter);
+        _cpld->set_tx_rf_filter(
+            _chan, uhd::narrow_cast<uint8_t>(idx), static_cast<uint8_t>(_rf_filter));
+        _cpld->set_tx_if1_filter(
+            _chan, uhd::narrow_cast<uint8_t>(idx), static_cast<uint8_t>(_if1_filter));
+        _cpld->set_tx_if2_filter(
+            _chan, uhd::narrow_cast<uint8_t>(idx), static_cast<uint8_t>(_if2_filter));
     }
 
     // Convert amp gain to amp index
@@ -447,12 +450,16 @@ void zbx_rx_programming_expert::resolve()
         // If using the TX/RX terminal, only configure the ATR RX state since the
         // state of the switch at other times is controlled by TX
         if (_antenna != ANTENNA_TXRX || idx == ATR_ADDR_RX) {
-            _cpld->set_rx_antenna_switches(_chan, idx, _antenna);
+            _cpld->set_rx_antenna_switches(
+                _chan, uhd::narrow_cast<uint8_t>(idx), _antenna);
         }
 
-        _cpld->set_rx_rf_filter(_chan, idx, _rf_filter);
-        _cpld->set_rx_if1_filter(_chan, idx, _if1_filter);
-        _cpld->set_rx_if2_filter(_chan, idx, _if2_filter);
+        _cpld->set_rx_rf_filter(
+            _chan, uhd::narrow_cast<uint8_t>(idx), static_cast<uint8_t>(_rf_filter));
+        _cpld->set_rx_if1_filter(
+            _chan, uhd::narrow_cast<uint8_t>(idx), static_cast<uint8_t>(_if1_filter));
+        _cpld->set_rx_if2_filter(
+            _chan, uhd::narrow_cast<uint8_t>(idx), static_cast<uint8_t>(_if2_filter));
     }
 
     _update_leds();
@@ -476,7 +483,9 @@ void zbx_rx_programming_expert::_update_leds()
 
 void zbx_band_inversion_expert::resolve()
 {
-    _rpcc->enable_iq_swap(_is_band_inverted.get(), _get_trx_string(_trx), _chan);
+    _rpcc->enable_iq_swap(_is_band_inverted.get(),
+        _get_trx_string(_trx),
+        uhd::narrow_cast<uint32_t>(_chan));
 }
 
 void zbx_rfdc_freq_expert::resolve()
@@ -492,8 +501,11 @@ void zbx_rfdc_freq_expert::resolve()
         return _if2_frequency_desired;
     }();
 
-    _rfdc_freq_coerced = _rpcc->rfdc_set_nco_freq(
-        _get_trx_string(_trx), _db_idx, _chan, desired_rfdc_freq);
+    _rfdc_freq_coerced =
+        _rpcc->get_dboard(_db_idx).rfdc_set_nco_freq(_get_trx_string(_trx),
+            uhd::narrow_cast<uint32_t>(_chan),
+            desired_rfdc_freq,
+            static_cast<uint32_t>(ZBX_CH_MODE));
     _if2_frequency_coerced = _rfdc_freq_coerced;
 }
 
@@ -554,40 +566,6 @@ void zbx_sync_expert::resolve()
         }
     }
 
-    // ** Find ADC/DAC gearboxes to synchronize *******************************
-    // Gearboxes are special, because they only need to be synchronized once
-    // per session, assuming the command time has been set. Unfortunately we
-    // have no way here to know if the timekeeper time was updated, but it is
-    // well documented that in order to synchronize devices, one first has to
-    // make sure the timekeepers are running in sync (by calling
-    // set_time_next_pps() accordingly).
-    // The logic we use here is that we will always have to update the NCO when
-    // doing a synced tune, so we update all the gearboxes for the NCOs -- but
-    // only if they have not yet been synchronized.
-    std::set<rfdc_control::rfdc_type> gearboxes_to_sync;
-    if (!_adcs_synced) {
-        for (const auto rfdc :
-            {rfdc_control::rfdc_type::RX0, rfdc_control::rfdc_type::RX1}) {
-            if (ncos_to_sync.count(rfdc)) {
-                gearboxes_to_sync.insert(rfdc);
-                // Technically, they're not synced yet but this saves us from
-                // having to look up which RFDCs map to RX again later
-                _adcs_synced = true;
-            }
-        }
-    }
-    if (!_dacs_synced) {
-        for (const auto rfdc :
-            {rfdc_control::rfdc_type::TX0, rfdc_control::rfdc_type::TX1}) {
-            if (ncos_to_sync.count(rfdc)) {
-                gearboxes_to_sync.insert(rfdc);
-                // Technically, they're not synced yet but this saves us from
-                // having to look up which RFDCs map to TX again later
-                _dacs_synced = true;
-            }
-        }
-    }
-
     // ** Do synchronization **************************************************
     // This is where we orchestrate the sync commands. If sync commands happen
     // at different times, we make sure to send out the earlier one first.
@@ -598,14 +576,7 @@ void zbx_sync_expert::resolve()
     if (times_match) {
         UHD_LOG_TRACE(get_name(),
             "Syncing all channels: " << los_to_sync.size() << " LO(s), "
-                                     << ncos_to_sync.size() << " NCO(s), and "
-                                     << gearboxes_to_sync.size() << " gearbox(es).")
-        if (!gearboxes_to_sync.empty()) {
-            _rfdcc->reset_gearboxes(
-                std::vector<rfdc_control::rfdc_type>(
-                    gearboxes_to_sync.cbegin(), gearboxes_to_sync.cend()),
-                _fe_time.at(0).get());
-        }
+                                     << ncos_to_sync.size() << " NCO(s).")
         if (!los_to_sync.empty()) {
             _cpld->pulse_lo_sync(
                 0, std::vector<zbx_lo_t>(los_to_sync.cbegin(), los_to_sync.cend()));
@@ -636,21 +607,10 @@ void zbx_sync_expert::resolve()
                     this_chan_ncos.push_back(nco_idx);
                 }
             }
-            std::vector<rfdc_control::rfdc_type> this_chan_gearboxes;
-            for (const auto gb_idx : ncos[chan]) {
-                if (gearboxes_to_sync.count(gb_idx)) {
-                    this_chan_gearboxes.push_back(gb_idx);
-                }
-            }
             UHD_LOG_TRACE(get_name(),
                 "Syncing channel " << chan << ": " << this_chan_los.size()
                                    << " LO(s) and " << this_chan_ncos.size()
                                    << " NCO(s).");
-            if (!this_chan_gearboxes.empty()) {
-                UHD_LOG_TRACE(get_name(),
-                    "Resetting " << this_chan_gearboxes.size() << " gearboxes.");
-                _rfdcc->reset_gearboxes(this_chan_gearboxes, _fe_time.at(chan).get());
-            }
             if (!this_chan_los.empty()) {
                 _cpld->pulse_lo_sync(chan, this_chan_los);
             }

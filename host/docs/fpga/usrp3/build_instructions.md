@@ -6,8 +6,7 @@
 
 The USRP FPGA build system requires a UNIX-like environment with the following dependencies:
 
-- [Xilinx Vivado ML Enterprise 2021.1](https://www.xilinx.com/support/download/index.html/content/xilinx/en/downloadNav/vivado-design-tools/archive.html) (For 7 Series and SoCs)
-  + [AR76780 Patch for Vivado 2021.1](https://support.xilinx.com/s/article/76780?language=en_US)
+- [AMD Vivado ML Enterprise 2025.2](https://www.amd.com/en/support/downloads/adaptive-socs-and-fpgas/development-tools/2025-2.html) with the [AR000040461 patch](https://adaptivesupport.amd.com/s/article/000040461?language=en_US) (For 7 Series and SoCs)
 - [Xilinx ISE Design Suite 14.7](https://www.xilinx.com/support/download/index.html/content/xilinx/en/downloadNav/vivado-design-tools/archive-ise.html) (For all other FPGAs)
 - [GNU Make 3.6+](https://www.gnu.org/software/make/)
 - [GNU Bash 4.0+](https://www.gnu.org/software/bash/)
@@ -68,11 +67,22 @@ Download and install Xilinx Vivado or Xilinx ISE based on the target USRP.
 - You may need to acquire a synthesis and implementation license from Xilinx to build some USRP designs.
 - You may need to acquire a simulation license from Xilinx to run some testbenches.
 
+Before sourcing a device's `setupenv.sh`, download and extract the
+`AR000040461_Vivado_2025_2_preliminary_rev0.zip` patch from AMD Support, then
+set `XILINX_PATH` to its `vivado` directory:
+
+    export XILINX_PATH="/path/to/AR000040461_Vivado_2025_2_preliminary_rev0/vivado"
+
+Keep this variable set in the shell used to run Vivado. This patch is required
+by all Vivado device setup scripts, including `x300`, `e31x`, `e320`, `n3xx`,
+`x400`, and `b300`.
+
 ## Download and Install ModelSim (Optional)
 
 If you prefer to use ModelSim, download and install Mentor ModelSim using the
 link above.
-- The recommended installation directory is `/opt/mentor/modelsim` for Linux and `C:\mentor\modelsim` in Windows
+- The recommended installation directory is `/opt/modelsim` for Linux and
+  `C:\mentor\modelsim` in Windows
 - Supported versions are PE, DE, SE, DE-64 and SE-64
 - You may need to acquire a license from Mentor Graphics to run ModelSim
 

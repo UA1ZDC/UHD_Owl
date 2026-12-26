@@ -109,6 +109,14 @@ public:
         return get_mtu() - get_chdr_hdr_len();
     }
 
+    uhd::device_addr_t get_xport_info() const
+    {
+        uhd::device_addr_t info;
+        info["type"] = "mock_rx_data_xport";
+        info["mtu"]  = std::to_string(get_mtu());
+        return info;
+    }
+
 private:
     mock_recv_link::sptr _recv_link;
     size_t _seq_num = 0;
@@ -215,7 +223,7 @@ static void push_back_recv_packet(mock_recv_link::sptr recv_link,
         reinterpret_cast<std::complex<uint16_t>*>(data.get() + sizeof(header));
 
     for (size_t i = 0; i < num_samps; i++) {
-        uint16_t val = (start_data + i) * 2;
+        uint16_t val = static_cast<uint16_t>((start_data + i) * 2);
         data_ptr[i]  = std::complex<uint16_t>(val, val + 1);
     }
 
@@ -258,8 +266,8 @@ BOOST_AUTO_TEST_CASE(test_recv_one_channel_one_packet)
         BOOST_CHECK_EQUAL(metadata.time_spec.to_ticks(TICK_RATE), i);
 
         for (size_t j = 0; j < num_samps; j++) {
-            const auto value =
-                std::complex<float>((j * 2) * SCALE_FACTOR, (j * 2 + 1) * SCALE_FACTOR);
+            const auto value = std::complex<float>(
+                (2.0f * j) * float(SCALE_FACTOR), (2.0f * j + 1) * float(SCALE_FACTOR));
             BOOST_CHECK_EQUAL(value, buff[j]);
         }
     }
@@ -287,7 +295,10 @@ BOOST_AUTO_TEST_CASE(test_recv_one_channel_multi_packet)
         size_t samps_written = 0;
         while (samps_written < num_samps) {
             size_t samps_to_write = std::min(num_samps - samps_written, spp);
-            push_back_recv_packet(recv_links[0], header, samps_to_write, samps_written);
+            push_back_recv_packet(recv_links[0],
+                header,
+                samps_to_write,
+                static_cast<uint16_t>(samps_written));
             samps_written += samps_to_write;
         }
 
@@ -302,8 +313,8 @@ BOOST_AUTO_TEST_CASE(test_recv_one_channel_multi_packet)
         BOOST_CHECK_EQUAL(metadata.time_spec.to_ticks(TICK_RATE), i);
 
         for (size_t j = 0; j < num_samps; j++) {
-            const auto value =
-                std::complex<double>((j * 2) * SCALE_FACTOR, (j * 2 + 1) * SCALE_FACTOR);
+            const auto value = std::complex<double>(
+                (2.0 * j) * SCALE_FACTOR, (2.0 * j + 1) * SCALE_FACTOR);
             BOOST_CHECK_EQUAL(value, buff[j]);
         }
     }
@@ -375,7 +386,8 @@ BOOST_AUTO_TEST_CASE(test_recv_two_channel_one_packet)
 
         size_t samps_pushed = 0;
         for (size_t ch = 0; ch < num_chans; ch++) {
-            push_back_recv_packet(recv_links[ch], header, num_samps, samps_pushed);
+            push_back_recv_packet(
+                recv_links[ch], header, num_samps, static_cast<uint16_t>(samps_pushed));
             samps_pushed += num_samps;
         }
 
@@ -392,7 +404,8 @@ BOOST_AUTO_TEST_CASE(test_recv_two_channel_one_packet)
         for (size_t ch = 0; ch < num_chans; ch++) {
             for (size_t samp = 0; samp < num_samps; samp++) {
                 const size_t n   = samps_checked + samp;
-                const auto value = std::complex<uint16_t>((n * 2), (n * 2 + 1));
+                const auto value = std::complex<uint16_t>(
+                    static_cast<uint16_t>(n * 2), static_cast<uint16_t>(n * 2 + 1));
                 BOOST_CHECK_EQUAL(value, buffer[ch][samp]);
             }
             samps_checked += num_samps;
@@ -443,8 +456,9 @@ BOOST_AUTO_TEST_CASE(test_recv_one_channel_packet_fragment)
 
             for (size_t samp = 0; samp < num_samps; samp++) {
                 const size_t pkt_idx = samp + total_samps_read;
-                const auto value     = std::complex<float>(
-                    (pkt_idx * 2) * SCALE_FACTOR, (pkt_idx * 2 + 1) * SCALE_FACTOR);
+                const auto value =
+                    std::complex<float>((2.0f * pkt_idx) * float(SCALE_FACTOR),
+                        (2.0f * pkt_idx + 1) * float(SCALE_FACTOR));
                 BOOST_CHECK_EQUAL(value, buff[samp]);
             }
 
@@ -501,15 +515,17 @@ BOOST_AUTO_TEST_CASE(test_recv_seq_error)
 
         num_samps_ret = streamer->recv(buff.data(), buff.size(), metadata, 1.0, false);
         BOOST_CHECK_EQUAL(num_samps_ret, num_samps);
-        size_t prev_tsf     = metadata.time_spec.to_ticks(TICK_RATE);
-        size_t expected_tsf = prev_tsf + num_samps * (TICK_RATE / SAMP_RATE);
+        size_t prev_tsf = metadata.time_spec.to_ticks(static_cast<long long>(TICK_RATE));
+        size_t expected_tsf =
+            prev_tsf + num_samps * static_cast<size_t>(TICK_RATE / SAMP_RATE);
 
         // Third read should be a sequence error
         num_samps_ret = streamer->recv(buff.data(), buff.size(), metadata, 1.0, false);
         BOOST_CHECK_EQUAL(num_samps_ret, 0);
         BOOST_CHECK_EQUAL(metadata.error_code, uhd::rx_metadata_t::ERROR_CODE_OVERFLOW);
         BOOST_CHECK_EQUAL(metadata.out_of_sequence, true);
-        size_t metadata_tsf = metadata.time_spec.to_ticks(TICK_RATE);
+        size_t metadata_tsf =
+            metadata.time_spec.to_ticks(static_cast<long long>(TICK_RATE));
         BOOST_CHECK_EQUAL(metadata_tsf, expected_tsf);
 
         // Next read should succeed
@@ -900,4 +916,54 @@ BOOST_AUTO_TEST_CASE(test_recv_zero_samples)
     // Ensure that the `recv()` of zero samples waited for a bit longer than
     // 1 seconds
     BOOST_CHECK_LE(elapsed_time.count(), 1.5);
+}
+
+BOOST_AUTO_TEST_CASE(test_get_stream_info)
+{
+    const std::string cpu_format("fc32");
+    const std::string otw_format("sc16");
+    const size_t num_chans = 2;
+
+    auto recv_links = make_links(num_chans);
+
+    // Create stream args with both formats
+    uhd::stream_args_t stream_args(cpu_format, otw_format);
+    auto streamer = std::make_shared<mock_rx_streamer>(num_chans, stream_args);
+    streamer->set_tick_rate(TICK_RATE);
+    streamer->set_samp_rate(SAMP_RATE);
+
+    // Connect channels
+    for (size_t i = 0; i < num_chans; i++) {
+        mock_rx_data_xport::uptr xport(
+            std::make_unique<mock_rx_data_xport>(recv_links[i]));
+        streamer->set_scale_factor(i, SCALE_FACTOR);
+        streamer->connect_channel(i, std::move(xport));
+    }
+
+    // Test stream info for each channel
+    for (size_t chan = 0; chan < num_chans; chan++) {
+        uhd::device_addr_t stream_info = streamer->get_stream_info(chan);
+
+        // Check basic stream info
+        BOOST_CHECK_EQUAL(stream_info["cpu_format"], cpu_format);
+        BOOST_CHECK_EQUAL(stream_info["otw_format"], otw_format);
+        BOOST_CHECK_EQUAL(stream_info["scale_factor"], std::to_string(SCALE_FACTOR));
+
+        // Check transport info is merged
+        BOOST_CHECK_EQUAL(stream_info["type"], "mock_rx_data_xport");
+        BOOST_CHECK_EQUAL(stream_info["mtu"], std::to_string(FRAME_SIZE));
+
+        // Test that no underscore-prefixed keys are present
+        for (const auto& key : stream_info.keys()) {
+            BOOST_CHECK(key.empty() || key[0] != '_');
+        }
+
+        std::cout << "RX Channel " << chan << " stream info:" << std::endl;
+        for (const auto& key : stream_info.keys()) {
+            std::cout << "  " << key << " = " << stream_info[key] << std::endl;
+        }
+    }
+
+    // Test invalid channel index
+    BOOST_CHECK_THROW(streamer->get_stream_info(num_chans), uhd::index_error);
 }

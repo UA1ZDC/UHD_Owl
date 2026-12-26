@@ -16,6 +16,7 @@
 #include <uhd/utils/static.hpp>
 #include <uhdlib/asio.hpp>
 #include <uhdlib/usrp/common/apply_corrections.hpp>
+#include <uhdlib/utils/device_filter.hpp>
 #include <boost/asio/ip/address_v4.hpp>
 #include <boost/format.hpp>
 #include <cmath>
@@ -91,7 +92,7 @@ device_addrs_t usrp2_find(const device_addr_t& hint_)
             usrp2_addrs.insert(
                 usrp2_addrs.begin(), new_usrp2_addrs.begin(), new_usrp2_addrs.end());
         }
-        return usrp2_addrs;
+        return device_filter::filter_device_addrs(usrp2_addrs, hint);
     }
 
     // Create a UDP transport to communicate:
@@ -174,7 +175,7 @@ device_addrs_t usrp2_find(const device_addr_t& hint_)
             break; // timeout
     }
 
-    return usrp2_addrs;
+    return device_filter::filter_device_addrs(usrp2_addrs, hint);
 }
 
 /***********************************************************************
@@ -223,7 +224,8 @@ static mtu_result_t determine_mtu(const std::string& addr, const mtu_result_t& u
     size_t min_send_mtu = sizeof(usrp2_ctrl_data_t), max_send_mtu = user_mtu.send_mtu;
 
     while (min_recv_mtu < max_recv_mtu) {
-        size_t test_mtu = (max_recv_mtu / 2 + min_recv_mtu / 2 + 3) & ~3;
+        const uint32_t test_mtu =
+            static_cast<uint32_t>((max_recv_mtu / 2 + min_recv_mtu / 2 + 3) & ~3);
 
         ctrl_data->id                 = htonl(USRP2_CTRL_ID_HOLLER_AT_ME_BRO);
         ctrl_data->proto_ver          = htonl(USRP2_FW_COMPAT_NUM);
@@ -943,9 +945,6 @@ meta_range_t usrp2_impl::get_tx_dsp_freq_range(const std::string& mb)
     // size is determined by the FPGA IP, however.
     return meta_range_t(-dac_rate / 2, +dac_rate / 2, dsp_range_step);
 }
-
-#include <boost/math/special_functions/round.hpp>
-#include <boost/math/special_functions/sign.hpp>
 
 void usrp2_impl::update_clock_source(const std::string& mb, const std::string& source)
 {

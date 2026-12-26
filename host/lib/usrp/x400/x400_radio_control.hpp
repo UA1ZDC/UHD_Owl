@@ -1,5 +1,5 @@
 //
-// Copyright 2020 Ettus Research, a National Instruments Brand
+// Copyright 2026 Ettus Research, a National Instruments Brand
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
@@ -18,11 +18,10 @@
 #include <uhdlib/rfnoc/reg_iface_adapter.hpp>
 #include <uhdlib/rfnoc/rf_control/dboard_iface.hpp>
 #include <uhdlib/usrp/common/mpmd_mb_controller.hpp>
-#include <uhdlib/usrp/common/rpc.hpp>
 #include <uhdlib/usrp/common/x400_rfdc_control.hpp>
+#include <uhdlib/usrp/common/x400_rpc_iface.hpp>
 #include <uhdlib/usrp/cores/gpio_atr_3000.hpp>
 #include <uhdlib/usrp/cores/spi_core_4000.hpp>
-#include <uhdlib/utils/rpc.hpp>
 #include <stddef.h>
 #include <memory>
 #include <mutex>
@@ -34,8 +33,9 @@ namespace uhd { namespace rfnoc {
 
 namespace x400_regs {
 
-//! Base address for the rf_timing_control module. This controls the NCOs and
-// other things in the RFDC.
+/*! Base address for the rf_timing_control module. This controls the NCOs and
+ * other things in the RFDC.
+ */
 constexpr uint32_t RFDC_CTRL_BASE = radio_control_impl::regmap::PERIPH_BASE + 0x8000;
 
 constexpr uint32_t DIO_REGMAP_OFFSET = 0x2000;
@@ -48,14 +48,20 @@ constexpr uint32_t SPI_PERIPH_CFG =
 //! Base address for SPI_TRANSACTION_CONFIG Register
 constexpr uint32_t SPI_TRANSACTION_CFG_REG = SPI_PERIPH_CFG + 0x0010;
 
+//! Base address for SPI_TRANSACTION_LSB Register
+constexpr uint32_t SPI_TRANSACTION_LSB_REG = SPI_PERIPH_CFG + 0x0014;
+
 //! Base address for SPI_TRANSACTION_GO Register
-constexpr uint32_t SPI_TRANSACTION_GO_REG = SPI_PERIPH_CFG + 0x0014;
+constexpr uint32_t SPI_TRANSACTION_GO_REG = SPI_PERIPH_CFG + 0x0018;
 
 //! Base address for SPI_STATUS Register
-constexpr uint32_t SPI_STATUS_REG = SPI_PERIPH_CFG + 0x0018;
+constexpr uint32_t SPI_STATUS_REG = SPI_PERIPH_CFG + 0x001C;
+
+//! Base address for SPI_FULL_RESPONSE_MSB Register
+constexpr uint32_t SPI_FULL_RESPONSE_MSB_REG = SPI_PERIPH_CFG + 0x0020;
 
 //! Base address for SPI_CONTROLLER_INFO Register
-constexpr uint32_t SPI_CONTROLLER_INFO_REG = SPI_PERIPH_CFG + 0x001C;
+constexpr uint32_t SPI_CONTROLLER_INFO_REG = SPI_PERIPH_CFG + 0x0024;
 
 } // namespace x400_regs
 
@@ -184,13 +190,12 @@ private:
 
     //! Reference to the RPC client
     uhd::usrp::x400_rpc_iface::sptr _rpcc;
-    uhd::usrp::dboard_base_rpc_iface::sptr _db_rpcc;
+    uhd::rpc_client::dboard_iface* _db_rpcc;
 
     //! Reference to the MB timekeeper
     uhd::rfnoc::mpmd_mb_controller::mpmd_timekeeper::sptr _x4xx_timekeeper;
 
     std::string _radio_slot;
-    std::string _rpc_prefix;
 
     //! Reference to this radio block's RFDC control
     x400::rfdc_control::sptr _rfdcc;

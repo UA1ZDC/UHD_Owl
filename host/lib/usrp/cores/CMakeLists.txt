@@ -20,6 +20,12 @@ if(ENABLE_B100 OR ENABLE_USRP2)
     )
 endif(ENABLE_B100 OR ENABLE_USRP2)
 
+if(ENABLE_B300)
+    LIBUHD_APPEND_SOURCES(
+        ${CMAKE_CURRENT_SOURCE_DIR}/spi_core_adrv.cpp
+    )
+endif()
+
 if(ENABLE_X300)
     LIBUHD_APPEND_SOURCES(
         ${CMAKE_CURRENT_SOURCE_DIR}/xport_adapter_ctrl.cpp

@@ -24,6 +24,9 @@ parameters:
 - name: cmake_args
   type: string
   default: " "
+- name: grpc_version
+  type: string
+  default: "unknown"
 
 jobs:
 - job: build_ctest_and_upload_uhd_${{ parameters.toolset }}
@@ -84,6 +87,9 @@ jobs:
 
   - download: uhd_build_docker_container
 
+  - ${{ if not(or(contains(parameters.toolset, 'msbuild'), eq(parameters.toolset, 'make_homebrew_macos'))) }}:
+    - template: steps-install-nib310rio-dev.yml
+
   - ${{ if eq(parameters.toolset, 'make') }}:
     - template: steps-build-uhd-make.yml
       parameters:
@@ -103,12 +109,13 @@ jobs:
   - ${{ if eq(parameters.toolset, 'make_homebrew_macos') }}:
     - template: steps-build-uhd-make-homebrew-macos.yml
       parameters:
-        uhdSrcDir: $(Build.SourcesDirectory)
+        uhdSrcDir: $(Build.SourcesDirectory)/uhddev
         uhdBuildDir: $(Build.BinariesDirectory)/uhddev/build
         uhdGenerateTestBinaries: true
         uhdCustomBoostPackage: ${{ parameters.custom_boost_version }}
         uhdCustomBoostPackageURL: ${{ parameters.custom_boost_version_url }}
         cmake_args: ${{ parameters.cmake_args }}
+        grpc_version: ${{ parameters.grpc_version }}
 
   - ${{ if eq(parameters.toolset, 'ninja') }}:
     - template: steps-build-uhd-ninja.yml
@@ -165,7 +172,7 @@ jobs:
       replaceExistingArchive: true
     displayName: Compress build files
 
-  - task: CopyFiles@2
+  - task: CopyFiles@2.246.0
     inputs:
       sourceFolder: $(Pipeline.Workspace)/uhd_build_docker_container/$(UHDPipelineDockerImageArtifactName)
       targetFolder: $(Build.ArtifactStagingDirectory)
@@ -185,7 +192,7 @@ jobs:
     condition: in(variables['Agent.JobStatus'],  'Succeeded')
     displayName: Upload uhd build artifacts
 
-  - task: CopyFiles@2
+  - task: CopyFiles@2.246.0
     inputs:
       sourceFolder: $(Build.BinariesDirectory)/uhddev/
       contents: build/Testing/**

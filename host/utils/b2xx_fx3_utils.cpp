@@ -9,6 +9,7 @@
 #include <uhd/exception.hpp>
 #include <uhd/transport/usb_control.hpp>
 #include <uhd/transport/usb_device_handle.hpp>
+#include <uhd/utils/cast.hpp>
 #include <uhd/utils/log.hpp>
 #include <uhd/utils/paths.hpp>
 #include <uhd/utils/scope_exit.hpp>
@@ -17,7 +18,6 @@
 #include <stdint.h>
 #include <boost/format.hpp>
 #include <boost/functional/hash.hpp>
-#include <boost/lexical_cast.hpp>
 #include <boost/program_options.hpp>
 #include <chrono>
 #include <cmath>
@@ -66,13 +66,13 @@ uhd::byte_vector_t construct_eeprom_init_value_vector(uint16_t vid, uint16_t pid
 
 constexpr size_t EEPROM_SIZE = 0x8000; // 32kB
 
-constexpr uint8_t EEPROM_DATA_ADDR_HIGH_BYTE = 0x7F;
-constexpr uint8_t EEPROM_DATA_HEADER_ADDR    = 0x00;
-constexpr uint8_t EEPROM_DATA_VID_PID_ADDR   = 0x06;
-constexpr uint8_t EEPROM_DATA_OLD_DATA_ADDR  = 0x0A;
+constexpr uint16_t EEPROM_DATA_ADDR_HIGH_BYTE = 0x7F;
+constexpr uint16_t EEPROM_DATA_HEADER_ADDR    = 0x00;
+constexpr uint16_t EEPROM_DATA_VID_PID_ADDR   = 0x06;
+constexpr uint16_t EEPROM_DATA_OLD_DATA_ADDR  = 0x0A;
 
-constexpr uint8_t EEPROM_SERIAL_OFFSET = 0x1B;
-constexpr size_t EEPROM_SERIAL_LENGTH  = 9;
+constexpr uint16_t EEPROM_SERIAL_OFFSET = 0x1B;
+constexpr size_t EEPROM_SERIAL_LENGTH   = 9;
 
 const uhd::byte_vector_t EEPROM_DATA_HEADER = {
     0x00,
@@ -110,7 +110,7 @@ uint16_t atoh(const std::string& string)
         interpreter >> hh;
         return hh.value;
     }
-    return boost::lexical_cast<uint16_t>(string);
+    return uhd::cast::from_str<uint16_t>(string);
 }
 
 int reset_usb()
@@ -321,10 +321,10 @@ std::tuple<uint16_t, uint16_t, size_t> get_eeprom_hdr_address(b200_iface::sptr& 
     const auto signature = b200->read_eeprom(0x0, 0x0, 4);
     if (signature == NEW_EEPROM_SIGNATURE) {
         UHD_LOGGER_DEBUG("B2XX_FX3") << "Found NEW EEPROM layout (w/ bootloader)";
-        return {EEPROM_DATA_ADDR_HIGH_BYTE, EEPROM_DATA_OLD_DATA_ADDR, 36};
+        return {EEPROM_DATA_ADDR_HIGH_BYTE, EEPROM_DATA_OLD_DATA_ADDR, size_t{36}};
     } else {
         UHD_LOGGER_DEBUG("B2XX_FX3") << "Found OLD EEPROM layout (w/o bootloader)";
-        return {0x04, 0xDC, 36};
+        return {uint16_t{0x04}, uint16_t{0xDC}, size_t{36}};
     }
 }
 
@@ -344,13 +344,13 @@ uhd::byte_vector_t dump_eeprom(
     }
 }
 
+/*! \brief Erases any section of the EEPROM by overwriting with 0xFF.
+ *
+ * This can be used to erase/blank the entire EEPROM, or any sectors of it.
+ * Cf. erase_eeprom(), which only erases selected areas of the EEPROM.
+ */
 int blank_eeprom(b200_iface::sptr& b200, uint16_t addr, uint16_t offset, size_t num_bytes)
 {
-    //! Erases any section of the EEPROM by overwriting with 0xFF
-    //
-    // This can be used to erase/blank the entire EEPROM, or any sectors of it.
-    // Cf. erase_eeprom(), which only erases selected areas of the EEPROM.
-
     // copied from erase_eeprom(b200_iface::sptr& b200), but using variable size/length
     const uint16_t eeprom_addr = offset | (uint16_t(addr) << 8);
     uhd::byte_vector_t bytes(num_bytes, 0xFF);
@@ -610,11 +610,11 @@ int32_t main(int32_t argc, char* argv[])
 
         // write full eeprom in 64 byte increments
         // EERROM_WRITE_PAGE_SIZE needs to be an even divisor of 0x100 (256 bytes)
-        const size_t EERROM_WRITE_PAGE_SIZE =
+        const uint16_t EERROM_WRITE_PAGE_SIZE =
             0x40; // EEPROM page write buffer size according to data sheet
         const uint16_t EEPROM_ADDR_HIGH_BYTE = (EEPROM_SIZE >> 8) & 0xFF;
         for (uint16_t i = 0x00; i < EEPROM_ADDR_HIGH_BYTE; i++) {
-            for (size_t j = 0; j < 0x100; j += EERROM_WRITE_PAGE_SIZE) {
+            for (uint16_t j = 0x00; j < 0x100; j += EERROM_WRITE_PAGE_SIZE) {
                 blank_eeprom(b200, i, j, EERROM_WRITE_PAGE_SIZE);
             }
         }
@@ -783,7 +783,9 @@ int32_t main(int32_t argc, char* argv[])
 
         if (fx3_state != 0) {
             std::cerr << std::flush << "Error loading FPGA. FX3 state (" << fx3_state
-                      << "): " << b200_iface::fx3_state_string(fx3_state) << std::endl;
+                      << "): "
+                      << b200_iface::fx3_state_string(static_cast<uint8_t>(fx3_state))
+                      << std::endl;
             return ~0;
         }
 
@@ -839,7 +841,8 @@ int32_t main(int32_t argc, char* argv[])
 
         if (fx3_state != 0) {
             std::cerr << std::flush << "Error loading bootloader. FX3 state ("
-                      << fx3_state << "): " << b200_iface::fx3_state_string(fx3_state)
+                      << fx3_state << "): "
+                      << b200_iface::fx3_state_string(static_cast<uint8_t>(fx3_state))
                       << std::endl;
             return EXIT_FAILURE;
         }

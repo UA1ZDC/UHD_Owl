@@ -26,6 +26,18 @@ parameters:
 - name: testLength
   type: string
   default: 'smoke'
+- name: selected_device_tests
+  type: string
+  displayName: Device Tests Multi-Select (comma-separated)
+  default: 'B206,B210,B310,E320,N310,N320,X310-OBX,X310-STC4,X310-TwinRX'
+- name: selected_streaming_tests
+  type: string
+  displayName: Streaming Tests Multi-Select (comma-separated)
+  default: 'B206,B210,X310_XG,X410_CG_400,X410_UC_200,X440_CG_400,X440_CG_1600'
+- name: selected_remote_streaming_tests
+  type: string
+  displayName: Remote Streaming Tests Multi-Select (comma-separated)
+  default: 'B310'
 - name: create_sbom
   type: boolean
   displayName: Create SBOMs
@@ -50,6 +62,10 @@ parameters:
   default: true
 - name: build_x4xx
   type: boolean
+  default: true
+- name: ext_fpga
+  type: boolean
+  displayName: Use pipeline FPGA build
   default: true
 - name: cmake_args
   type: string
@@ -91,6 +107,12 @@ parameters:
 - name: package_access
   type: string
   default: 'Internal'
+# GRPC version used in the macos build
+# make sure to align the definition with the grpc
+# respository resource below
+- name: grpc_version
+  type: string
+  default: "1.76.0"
 # Requested X410 targets (if build_x410 is true)
 - name: x410_targets_matrix
   type: object
@@ -98,6 +120,7 @@ parameters:
     X410_X4_400:
       image_core: x410_X4_400_rfnoc_image_core.yml
       image_core_name: usrp_x410_fpga_X4_400
+      target_name: X410
       artifact_name: X410_X4_400
       timeout: 720
       attempt_timeout: 360
@@ -105,13 +128,23 @@ parameters:
     X410_UC_200:
       image_core: x410_UC_200_rfnoc_image_core.yml
       image_core_name: usrp_x410_fpga_UC_200
+      target_name: X410
       artifact_name: X410_UC_200
+      timeout: 720
+      attempt_timeout: 360
+      max_attempts: 2
+    X410_X4_100:
+      image_core: x410_X4_100_rfnoc_image_core.yml
+      image_core_name: usrp_x410_fpga_X4_100
+      target_name: X410
+      artifact_name: X410_X4_100
       timeout: 720
       attempt_timeout: 360
       max_attempts: 2
     X410_X4_200:
       image_core: x410_X4_200_rfnoc_image_core.yml
       image_core_name: usrp_x410_fpga_X4_200
+      target_name: X410
       artifact_name: X410_X4_200
       timeout: 720
       attempt_timeout: 360
@@ -119,6 +152,7 @@ parameters:
     X410_CG_400:
       image_core: x410_CG_400_rfnoc_image_core.yml
       image_core_name: usrp_x410_fpga_CG_400
+      target_name: X410
       artifact_name: X410_CG_400
       timeout: 720
       attempt_timeout: 360
@@ -126,9 +160,50 @@ parameters:
     X410_FFT_BLOCK_TEST:
       image_core: ../../../../host/tests/rfnoc_block_tests_on_target/x410_fft_block_test.yml
       image_core_name: usrp_x410_fpga_fft_block_test
+      target_name: X410
       artifact_name: X410_FFT_BLOCK_TEST
       timeout: 720
       attempt_timeout: 360
+      max_attempts: 2
+# Requested X420 targets
+- name: x420_targets_matrix
+  type: object
+  displayName: X420 Targets
+  default:
+    X420_CG_1000:
+      image_core: x420_CG_1000_rfnoc_image_core.yml
+      image_core_name: usrp_x420_fpga_CG_1000
+      target_name: X420
+      artifact_name: X420_CG_1000
+      timeout: 720
+      max_attempts: 2
+    X420_X4_1000:
+      image_core: x420_X4_1000_rfnoc_image_core.yml
+      image_core_name: usrp_x420_fpga_X4_1000
+      target_name: X420
+      artifact_name: X420_X4_1000
+      timeout: 720
+      max_attempts: 2
+    X420_CG_400:
+      image_core: x420_CG_400_rfnoc_image_core.yml
+      image_core_name: usrp_x420_fpga_CG_400
+      target_name: X420
+      artifact_name: X420_CG_400
+      timeout: 720
+      max_attempts: 2
+    X420_X4_400:
+      image_core: x420_X4_400_rfnoc_image_core.yml
+      image_core_name: usrp_x420_fpga_X4_400
+      target_name: X420
+      artifact_name: X420_X4_400
+      timeout: 720
+      max_attempts: 2
+    X420_X4_200:
+      image_core: x420_X4_200_rfnoc_image_core.yml
+      image_core_name: usrp_x420_fpga_X4_200
+      target_name: X420
+      artifact_name: X420_X4_200
+      timeout: 720
       max_attempts: 2
 # Requested X440 targets
 - name: x440_targets_matrix
@@ -137,13 +212,23 @@ parameters:
     X440_CG_1600:
       image_core: x440_CG_1600_rfnoc_image_core.yml
       image_core_name: usrp_x440_fpga_CG_1600
+      target_name: X440
       artifact_name: X440_CG_1600
+      timeout: 720
+      attempt_timeout: 360
+      max_attempts: 2
+    X440_CG_800:
+      image_core: x440_CG_800_rfnoc_image_core.yml
+      image_core_name: usrp_x440_fpga_CG_800
+      target_name: X440
+      artifact_name: X440_CG_800
       timeout: 720
       attempt_timeout: 360
       max_attempts: 2
     X440_CG_400:
       image_core: x440_CG_400_rfnoc_image_core.yml
       image_core_name: usrp_x440_fpga_CG_400
+      target_name: X440
       artifact_name: X440_CG_400
       timeout: 1080
       attempt_timeout: 540 # successfull runs can take longer than default 6h
@@ -151,13 +236,23 @@ parameters:
     X440_X4_1600:
       image_core: x440_X4_1600_rfnoc_image_core.yml
       image_core_name: usrp_x440_fpga_X4_1600
+      target_name: X440
       artifact_name: X440_X4_1600
+      timeout: 720
+      attempt_timeout: 360
+      max_attempts: 2
+    X440_X4_800:
+      image_core: x440_X4_800_rfnoc_image_core.yml
+      image_core_name: usrp_x440_fpga_X4_800
+      target_name: X440
+      artifact_name: X440_X4_800
       timeout: 720
       attempt_timeout: 360
       max_attempts: 2
     X440_X4_400:
       image_core: x440_X4_400_rfnoc_image_core.yml
       image_core_name: usrp_x440_fpga_X4_400
+      target_name: X440
       artifact_name: X440_X4_400
       timeout: 1080
       attempt_timeout: 540 # successfull runs can take longer than default 6h
@@ -165,10 +260,77 @@ parameters:
     X440_X4_200:
       image_core: x440_X4_200_rfnoc_image_core.yml
       image_core_name: usrp_x440_fpga_X4_200
+      target_name: X440
       artifact_name: X440_X4_200
       timeout: 720
       attempt_timeout: 360
       max_attempts: 2
+# Next parameters are used to control conditional execution of embedded system image build stages.
+# They are not parameters that can be set by the user,
+# but rather they are computed based on the output of the analyze_changeset stage.
+- name: embedded_stage_condition_e3xx
+  type: string
+  default: >
+    or(
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'uhd.build.all'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'uhd.build.linux'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'mpm.build'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.all'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.e3xx'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.e310'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.e320'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.all'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.e3xx'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.e310'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.e320'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.all'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.e3xx'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.e310'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.e320')
+    )
+- name: embedded_stage_condition_n3xx
+  type: string
+  default: >
+    or(
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'uhd.build.all'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'uhd.build.linux'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'mpm.build'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.all'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.n3xx'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.n310'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.n320'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.all'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.n3xx'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.n310'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.n320'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.all'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.n3xx'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.n310'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.n320')
+    )
+- name: embedded_stage_condition_x4xx
+  type: string
+  default: >
+    or(
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'uhd.build.all'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'uhd.build.linux'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'mpm.build'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.all'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.x4xx'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.x410'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.x420'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.x440'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.all'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.x4xx'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.x410'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.x420'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.x440'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.all'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.x4xx'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.x410'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.x420'),
+      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.x440')
+    )
 
 variables:
 - template: ../uhd-pipeline-vars.yml
@@ -178,9 +340,12 @@ resources:
   - pipeline: uhd_build_docker_container
     source: 'uhddev Build Docker Containers'
     branch: master
+  - pipeline: nib310rio_kernel_packages
+    source: 'usrp-pcie-driver pipeline'
+    branch: main
   - pipeline: usrp-kas-pipeline
     source: 'usrp-kas'
-    branch: kirkstone
+    branch: scarthgap
   - pipeline: uhd_mono_pipeline
     source: 'uhddev mono pipeline'
     branch: master
@@ -197,7 +362,17 @@ resources:
     type: github
     name: EttusResearch/meta-ettus-dev
     endpoint: EttusResearch
-    ref: kirkstone
+    # The embedded filesystems are built with NILE: the branch must provide
+    # job_build_nile_filesystem.yml (with run_from_external_repo) and the
+    # meta-nile based kernel recipes.
+    ref: refs/heads/scarthgap-nile
+  # NILE build framework (kas targets, lockfiles, build-nile container) used by
+  # the NILE based embedded filesystem builds.
+  - repository: nile
+    type: github
+    name: bbachmanNI/nile
+    endpoint: EttusResearch
+    ref: refs/heads/scarthgap-nile
   - repository: gnuradio
     type: github
     name: gnuradio/gnuradio
@@ -207,14 +382,8 @@ resources:
     type: github
     name: gnuradio/volk
     endpoint: EttusResearch
-    # 3.1.2 is the latest release at the moment. The maint branch hasn't been
-    # updated in years and directly using main would be risky.
-    ref: refs/tags/v3.1.2
-  - repository: gnuradio-3-8
-    type: github
-    name: gnuradio/gnuradio
-    endpoint: EttusResearch
-    ref: maint-3.8
+    # 3.2.0 is the latest release as of Feb. 2025
+    ref: refs/tags/v3.2.0
   - repository: gr-ettus
     type: github
     name: EttusResearch/gr-ettusdev
@@ -227,7 +396,7 @@ resources:
     ref: master
   - repository: hwtools
     type: git
-    ref: refs/tags/pip/hwsetup/0.1/0.1.3
+    ref: main
     name: DevCentral/hwtools
   - repository: labview-usrp-examples
     type: github
@@ -239,6 +408,17 @@ resources:
     endpoint: EttusResearch
     name: EttusResearch/rfnoc-oot-blocks-dev
     ref: main
+  - repository: usrp4-hw
+    type: git
+    ref: master
+    name: DevCentral/usrp4-hw
+  # grpc repository is only used for macos build currently.
+  # Make sure to align the tag with the parameter grpc_version above
+  - repository: grpc
+    type: github
+    endpoint: EttusResearch
+    name: grpc/grpc
+    ref: refs/tags/v1.76.0
 
 stages:
 ###############################################################################
@@ -262,6 +442,19 @@ stages:
       add_tests: ${{ parameters.add_tests }}
       remove_tests: ${{ parameters.remove_tests }}
       skip_rule_checking: ${{ parameters.skip_rule_checking }}
+
+###############################################################################
+# Firmware builds. X3xx firmware is consumed before bootram IP generation.
+###############################################################################
+- template: stage-build-firmware.yml
+  parameters:
+    target: fx3
+- template: stage-build-firmware.yml
+  parameters:
+    target: x3xx
+- template: stage-build-firmware.yml
+  parameters:
+    target: octoclock
 
 ###############################################################################
 # SW Building & Testing Stages. No FPGA, no hardware involved.
@@ -337,86 +530,87 @@ stages:
       toolset: make_homebrew_macos
       custom_boost_version: ${{ parameters.custom_boost_version }}
       custom_boost_version_url: ${{ parameters.custom_boost_version_url }}
+      grpc_version: ${{ parameters.grpc_version }}
 
-- stage: build_uhd_embedded_system_images
-  displayName: Build UHD Embedded System Images
-  dependsOn: analyze_changeset
-  # This can be improved:
-  # Right now, if any embedded condition is true, then all embedded targets
-  # with a checkbox will be built.
-  condition: >
-    and(
-      succeeded(),
-      or(
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'uhd.build.all'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'uhd.build.linux'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'mpm.build'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.all'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.e3'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.n3'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming.x4'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.all'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.e3'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.n3'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.x4'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.all'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.e3'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.n3'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.x4')
-      )
-    )
-  variables:
-    AUTO_CONF: $(Agent.BuildDirectory)/auto.conf
-  jobs:
-    - template: .ci/templates/job_build_filesystem.yml@meta-ettus
-      parameters:
-        create_sbom: ${{ parameters.create_sbom }}
-        build_sdk: ${{ parameters.build_sdk }}
-        cache_sstate: ${{ parameters.cache_sstate }}
-        cache_downloads: False
-        machines:
-          - ${{ if parameters.build_e310_sg1 }}:
-            - e310_sg1
-          - ${{ if parameters.build_e310_sg3 }}:
-            - e310_sg3
-          - ${{ if parameters.build_e320 }}:
-            - e320
-          - ${{ if parameters.build_n3xx }}:
-            - n3xx
-          - ${{ if parameters.build_x4xx }}:
-            - x4xx
-        auto_conf: $AUTO_CONF
-        run_from_external_repo: true
-        prebuild_steps:
-        - script: |
-            rm $(AUTO_CONF)
-            touch $(AUTO_CONF)
-          displayName: create auto.conf
-        - template: .ci/templates/oe_localconf_externalsrc.yml@meta-ettus
-          parameters:
-            conf_file: $AUTO_CONF
-            repository: self
-            package_paths:
-              - package: uhd
-                path: host
-              - package: mpmd
-                path: mpm
-        # If requested, we set a variable "UHD_BASE_URL", which is consumed by
-        # the uhd-fpga-images recipe to an internal file server which is closer
-        # to the build machines. It is simply appended to auto.conf, where
-        # bitbake will pick it up and apply it to the recipe.
-        - ${{ if contains(parameters.fpga_imgs_source, 'Internal') }}:
-          - bash: |
-              cat <<EOF >>$AUTO_CONF
-              UHD_BASE_URL = "$FILE_SERVER_URL"
-              EOF
-            env:
-              FILE_SERVER_URL: $(InternalFileServerUrl)
-        postbuild_steps:
-        - script: |
-            rm $(AUTO_CONF)
-          displayName: delete auto.conf
-          condition: always()
+- template: stage-build-uhd-embedded-system-image.yml
+  parameters:
+    stage_name: build_uhd_embedded_system_images_e310_sg1
+    display_name: "[e310_sg1] Build UHD Embedded System Images"
+    machine_name: e310_sg1
+    stage_condition: ${{ parameters.embedded_stage_condition_e3xx }}
+    enabled: ${{ parameters.build_e310_sg1 }}
+    create_sbom: ${{ parameters.create_sbom }}
+    build_sdk: ${{ parameters.build_sdk }}
+    cache_sstate: ${{ parameters.cache_sstate }}
+    ext_fpga: ${{ parameters.ext_fpga }}
+    fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
+    nile_target: kas/targets/gnuradio-image_e310_sg1.yml
+    nile_sdk_target: gnuradio-image
+    nile_machine: ni-e31x-sg1-mender
+
+- template: stage-build-uhd-embedded-system-image.yml
+  parameters:
+    stage_name: build_uhd_embedded_system_images_e310_sg3
+    display_name: "[e310_sg3] Build UHD Embedded System Images"
+    machine_name: e310_sg3
+    stage_condition: ${{ parameters.embedded_stage_condition_e3xx }}
+    enabled: ${{ parameters.build_e310_sg3 }}
+    create_sbom: ${{ parameters.create_sbom }}
+    build_sdk: ${{ parameters.build_sdk }}
+    cache_sstate: ${{ parameters.cache_sstate }}
+    ext_fpga: ${{ parameters.ext_fpga }}
+    fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
+    nile_target: kas/targets/gnuradio-image_e310_sg3.yml
+    nile_sdk_target: gnuradio-image
+    nile_machine: ni-e31x-sg3-mender
+
+- template: stage-build-uhd-embedded-system-image.yml
+  parameters:
+    stage_name: build_uhd_embedded_system_images_e320
+    display_name: "[e320] Build UHD Embedded System Images"
+    machine_name: e320
+    stage_condition: ${{ parameters.embedded_stage_condition_e3xx }}
+    enabled: ${{ parameters.build_e320 }}
+    create_sbom: ${{ parameters.create_sbom }}
+    build_sdk: ${{ parameters.build_sdk }}
+    cache_sstate: ${{ parameters.cache_sstate }}
+    ext_fpga: ${{ parameters.ext_fpga }}
+    fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
+    nile_target: kas/targets/gnuradio-image_e320.yml
+    nile_sdk_target: mc:ni-neon:gnuradio-image
+    nile_machine: ni-neon-rev2-mender
+
+- template: stage-build-uhd-embedded-system-image.yml
+  parameters:
+    stage_name: build_uhd_embedded_system_images_n3xx
+    display_name: "[n3xx] Build UHD Embedded System Images"
+    machine_name: n3xx
+    stage_condition: ${{ parameters.embedded_stage_condition_n3xx }}
+    enabled: ${{ parameters.build_n3xx }}
+    create_sbom: ${{ parameters.create_sbom }}
+    build_sdk: ${{ parameters.build_sdk }}
+    cache_sstate: ${{ parameters.cache_sstate }}
+    ext_fpga: ${{ parameters.ext_fpga }}
+    fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
+    nile_target: kas/targets/gnuradio-image_n3xx.yml
+    nile_sdk_target: mc:ni-sulfur:gnuradio-image
+    nile_machine: ni-sulfur-rev11-mender
+
+- template: stage-build-uhd-embedded-system-image.yml
+  parameters:
+    stage_name: build_uhd_embedded_system_images_x4xx
+    display_name: "[x4xx] Build UHD Embedded System Images"
+    machine_name: x4xx
+    stage_condition: ${{ parameters.embedded_stage_condition_x4xx }}
+    enabled: ${{ parameters.build_x4xx }}
+    create_sbom: ${{ parameters.create_sbom }}
+    build_sdk: ${{ parameters.build_sdk }}
+    cache_sstate: ${{ parameters.cache_sstate }}
+    ext_fpga: ${{ parameters.ext_fpga }}
+    fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
+    nile_target: kas/targets/gnuradio-image_x4xx.yml
+    nile_sdk_target: mc:ni-titanium:gnuradio-image
+    nile_machine: ni-titanium-rev5-mender
 
 - stage: package_uhd_src
   displayName: Package UHD Source
@@ -481,6 +675,7 @@ stages:
         toolset: ubuntu_deb
         installer: deb
         cmake_args: ${{ parameters.cmake_args }}
+        releaseBinaries: ${{ parameters.release_binaries }}
         create_sbom: ${{ parameters.create_sbom }}
 
 - stage: build_uhd_installer_stage_fedora
@@ -519,11 +714,25 @@ stages:
         ${{ else }}:
           fpga_imgs_source: 'Internal'
         create_sbom: ${{ parameters.create_sbom }}
-    - ${{ if parameters.release_binaries }}:
-      - template: job-uhd-build-installer-signing.yml
-        parameters:
-          toolset: msbuild
-          installer: nsis
+
+- template: .ci/templates/stages-nisbom-uploads.yml@ettus-rts
+  parameters:
+    artifactSourceMode: current
+    uhdArtifactSource: uhd_mono_pipeline
+    releaseBinaries: false
+    dependsOnGroups:
+      fedoraInstaller:
+        - build_uhd_installer_stage_fedora
+      ubuntuInstaller:
+        - build_uhd_installer_stage_ubuntu
+      winInstaller:
+        - build_uhd_installer_stage_win
+      embeddedImages:
+        - build_uhd_embedded_system_images_e310_sg1
+        - build_uhd_embedded_system_images_e310_sg3
+        - build_uhd_embedded_system_images_e320
+        - build_uhd_embedded_system_images_n3xx
+        - build_uhd_embedded_system_images_x4xx
 
 ###############################################################################
 # FPGA Stages. Here, we build bitfiles (or at least download the right artifacts)
@@ -541,10 +750,12 @@ stages:
   jobs:
   - template: ../fpga/templates/job-run-testbenches.yml
     parameters:
-      simulator: modelsim
+      simulator: qsim
   - template: ../fpga/templates/job-run-testbenches.yml
     parameters:
       simulator: xsim
+  - template: job-get-latest-uhd-docker.yml
+  - template: ../fpga/templates/job-run-rfnoc-image-core-cocotb.yml
 
 ### END: Testbenches stage
 
@@ -553,6 +764,8 @@ stages:
 - stage: build_cpld_stage
   displayName: x4xx CPLD Build Stage
   dependsOn: analyze_changeset
+  variables:
+  - group: sdr-pipeline-vars
   condition: >
     and(succeeded(),
       contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'fpga.usrp3.cpld.x4xx')
@@ -562,6 +775,14 @@ stages:
     parameters:
       publish_int_files: true
       cpldBuilds:
+        - displayName: 'HBX CPLD Build'
+          workingDirectory: './top/x400/dboards/hbx/cpld'
+          artifactName: 'CPLD_HBX'
+          ref: $(hbx-branch-name)
+        - displayName: 'HBX CPLD Master Merge'
+          workingDirectory: './top/x400/dboards/hbx/cpld'
+          artifactName: 'CPLD_HBX (Master Merge)'
+          includeAdditionalSources: true
         - displayName: 'MB CPLD Build'
           workingDirectory: './top/x400/cpld'
           artifactName: 'CPLD_MB'
@@ -577,7 +798,7 @@ stages:
       contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'fpga.usrp3.cpld.x3xx')
     )
   jobs:
-  - template: ../fpga/templates/job-cpld-build.yml
+  - template: ../fpga/templates/job-build-cpld.yml
     parameters:
       publish_int_files: false
       cpldBuilds:
@@ -609,20 +830,46 @@ stages:
     package_access: ${{ parameters.package_access }}
     fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
     x410_targets_matrix: ${{ parameters.x410_targets_matrix }}
+    x420_targets_matrix: ${{ parameters.x420_targets_matrix }}
     x440_targets_matrix: ${{ parameters.x440_targets_matrix }}
     additional_setup_steps:
       - checkout: rfnoc-oot-blocks
         clean: true
     rfnoc_include_dir: $(Build.SourcesDirectory)/rfnoc-oot-blocks-dev/rfnoc
 
+- stage: usrp4_tests
+  displayName: Simulate + Build usrp4-hw
+  dependsOn: analyze_changeset
+  condition: >
+    and(succeeded(),
+      or(
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'fpga.usrp3.x4xx'),
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'fpga.usrp3.all'),
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'fpga.usrp4-hw')
+      )
+    )
+  jobs:
+  - template: pipelines/templates/build_and_simulate.yml@usrp4-hw
+    parameters:
+      runSimulation: true
+      publish: "false"
+      requestCiPublishPermission: false
+
 ###############################################################################
 # Hardware Test Stages. These require having valid software and FPGA images.
 ###############################################################################
-- stage: devtest_uhd_x3xx_b2xx_stage
-  displayName: Dev Test UHD x3xx b2xx
-  dependsOn:
+- stage: uhd_devtests
+  displayName: UHD Device Tests
+  dependsOn: 
   - analyze_changeset
   - build_uhd_stage_linux
+  - build_uhd_embedded_system_images_e320
+  - build_uhd_embedded_system_images_n3xx
+  - provide_b310_fpga_images_stage
+  - provide_e320_fpga_images_stage
+  - provide_n300_fpga_images_stage
+  - provide_n310_fpga_images_stage
+  - provide_n320_fpga_images_stage
   - provide_x300_fpga_images_stage
   - provide_x310_fpga_images_stage
   condition: >
@@ -630,54 +877,25 @@ stages:
       succeeded(),
       or(
         contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.all'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.b2'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.x3')
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.e320'),
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.n3xx'),
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.x3xx'),
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.b2xx')
       )
     )
   jobs:
-  - template: job-uhd-devtest-rhombus.yml
+  - template: job-uhd-device-tests.yml
     parameters:
       uhdSrcDir: $(Build.SourcesDirectory)
       fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
-      testDevices: 'x3xx,b2xx'
-  - template: job-uhd-devtest-s175.yml
-    parameters:
-      uhdSrcDir: $(Build.SourcesDirectory)
-      fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
-      testDevices: 'x3xx,b2xx'
-
-- stage: devtest_uhd_n3xx_e320_stage
-  displayName: Dev Test UHD n3xx e320
-  dependsOn:
-  - analyze_changeset
-  - build_uhd_stage_linux
-  - build_uhd_embedded_system_images
-  - provide_n300_fpga_images_stage
-  - provide_n310_fpga_images_stage
-  - provide_n320_fpga_images_stage
-  - provide_e320_fpga_images_stage
-  condition: >
-    and(
-      succeeded(),
-      or(
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.all'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.n3'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.e320')
-      )
-    )
-  jobs:
-  - template: job-uhd-devtest-rhombus.yml
-    parameters:
-      uhdSrcDir: $(Build.SourcesDirectory)
-      fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
-      testDevices: 'n3xx,e320'
+      selectedTests: ${{ split(replace(parameters.selected_device_tests, ' ', ''), ',') }}
 
 - stage: test_uhd_x4xx_sdrtest0_stage
   displayName: RF Test UHD x4xx sdr-test0
   dependsOn:
   - analyze_changeset
   - build_uhd_stage_linux
-  - build_uhd_embedded_system_images
+  - build_uhd_embedded_system_images_x4xx
   - build_gnuradio_stage_linux
   - provide_x410_fpga_images_stage
   - provide_x440_fpga_images_stage
@@ -716,7 +934,7 @@ stages:
   dependsOn:
   - analyze_changeset
   - build_uhd_stage_linux
-  - build_uhd_embedded_system_images
+  - build_uhd_embedded_system_images_x4xx
   - build_gnuradio_stage_linux
   - provide_x410_fpga_images_stage
   - provide_x440_fpga_images_stage
@@ -740,6 +958,7 @@ stages:
         fpga_imgs_source: 'Pipeline'
       ${{ else }}:
         fpga_imgs_source: 'Filesystem'
+      runX410X4400RfSubset: true
       testLength: ${{ parameters.testLength }}
   - template: tests/job-uhd-x440-hardware-tests-pebbles.yml
     parameters:
@@ -749,14 +968,48 @@ stages:
         fpga_imgs_source: 'Filesystem'
       testLength: ${{ parameters.testLength }}
 
+- stage: test_uhd_x4xx_s175_stage
+  displayName: RF Test UHD x4xx s175
+  dependsOn:
+  - analyze_changeset
+  - build_uhd_stage_linux
+  - build_uhd_embedded_system_images_x4xx
+  - build_gnuradio_stage_linux
+  - provide_x420_fpga_images_stage
+  # This will make $(UhdTestList) available to jobs/steps/tasks, but not for the
+  # condition.
+  variables:
+    UhdTestList: $[stageDependencies.analyze_changeset.analyze.outputs['gen_testlist.UhdTestList']]
+  condition: >
+    and(
+      succeeded(),
+      or(
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.all'),
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.x4xx'),
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.x420'),
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.all'),
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.x420')
+    ))
+  jobs:
+  - template: tests/job-uhd-x420-hardware-tests-s175.yml
+    parameters:
+      ${{ if contains(parameters.fpga_imgs_source, 'Pipeline') }}:
+        fpga_imgs_source: 'Pipeline'
+      ${{ else }}:
+        fpga_imgs_source: 'Filesystem'
+      testLength: ${{ parameters.testLength }}
+      runPyTest: true
+      runPyTestNonRF: true
+      runDevTest: true
+      runSystemImageTest: true
+
 - stage: test_uhd_x4xx_saison_stage
   displayName: RF Test UHD x4xx saison
   dependsOn:
   - build_uhd_stage_linux
-  - build_uhd_embedded_system_images
+  - build_uhd_embedded_system_images_x4xx
   - build_gnuradio_stage_linux
   - analyze_changeset
-  - provide_x410_fpga_images_stage
   - provide_x440_fpga_images_stage
   # This will make $(UhdTestList) available to jobs/steps/tasks, but not for the
   # condition.
@@ -768,7 +1021,6 @@ stages:
       or(
         contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.all'),
         contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.x4xx'),
-        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.x410'),
         contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.x440')
       )
     )
@@ -787,7 +1039,7 @@ stages:
   dependsOn:
   - analyze_changeset
   - build_uhd_stage_linux
-  - build_uhd_embedded_system_images
+  - build_uhd_embedded_system_images_n3xx
   - build_gnuradio_stage_linux
   - provide_n300_fpga_images_stage
   - provide_n310_fpga_images_stage
@@ -828,45 +1080,50 @@ stages:
       )
     )
   jobs:
-  - template: job-uhd-devtest-x310-obx.yml
-    parameters:
-      uhdSrcDir: $(Build.SourcesDirectory)
-      fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
   - template: job-uhd-rf-tests-x310-obx.yml
     parameters:
       uhdSrcDir: $(Build.SourcesDirectory)/uhddev
       fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
 
-- stage: test_streaming_beauty_stage
-  displayName: Test UHD Streaming beauty
+- stage: test_uhd_b310_stage
+  displayName: Test UHD B310
   dependsOn:
   - analyze_changeset
   - build_uhd_stage_linux
-  - build_uhd_embedded_system_images
-  - provide_x300_fpga_images_stage
-  - provide_x310_fpga_images_stage
-  - provide_x410_fpga_images_stage
+  - build_gnuradio_stage_linux
+  - provide_b310_fpga_images_stage
   condition: >
     and(
       succeeded(),
-      contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming')
+      or(
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.all'),
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.rf.b3xx'),
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.all'),
+        contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'devtest.b3xx')
+      )
     )
   jobs:
-  - template: job-uhd-streaming-tests-beauty.yml
+  - template: job-uhd-rf-tests-b310.yml
     parameters:
       uhdSrcDir: $(Build.SourcesDirectory)/uhddev
-      testLength: ${{ parameters.testLength }}
-  - template: job-uhd-streaming-tests-s175.yml
-    parameters:
-      uhdSrcDir: $(Build.SourcesDirectory)/uhddev
-      testLength: ${{ parameters.testLength }}
+      fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
 
-- stage: test_streaming_x440_stage
-  displayName: Test UHD Streaming x440
+- stage: uhd_streaming_tests_stage
+  displayName: UHD Streaming Tests
   dependsOn:
   - analyze_changeset
   - build_uhd_stage_linux
-  - build_uhd_embedded_system_images
+  - build_uhd_embedded_system_images_e320
+  - build_uhd_embedded_system_images_n3xx
+  - build_uhd_embedded_system_images_x4xx
+  - provide_b310_fpga_images_stage
+  - provide_e320_fpga_images_stage
+  - provide_n300_fpga_images_stage
+  - provide_n310_fpga_images_stage
+  - provide_n320_fpga_images_stage
+  - provide_x300_fpga_images_stage
+  - provide_x310_fpga_images_stage
+  - provide_x410_fpga_images_stage
   - provide_x440_fpga_images_stage
   condition: >
     and(
@@ -874,16 +1131,22 @@ stages:
       contains(dependencies.analyze_changeset.outputs['analyze.gen_testlist.UhdTestList'], 'hw.streaming')
     )
   jobs:
-  - template: job-uhd-streaming-tests-x440.yml
+  - template: job-uhd-streaming-tests.yml
     parameters:
       uhdSrcDir: $(Build.SourcesDirectory)/uhddev
       testLength: ${{ parameters.testLength }}
+      selectedTests: ${{ split(replace(parameters.selected_streaming_tests, ' ', ''), ',') }}
+  - template: job-uhd-streaming-tests-remote.yml
+    parameters:
+      uhdSrcDir: $(Build.SourcesDirectory)/uhddev
+      testLength: ${{ parameters.testLength }}
+      selectedTests: ${{ split(replace(parameters.selected_remote_streaming_tests, ' ', ''), ',') }}
 
 - stage: test_labview_usrp_examples
   displayName: Test LabVIEW USRP Examples
   dependsOn:
   - analyze_changeset
-  - build_uhd_embedded_system_images
+  - build_uhd_embedded_system_images_x4xx
   - build_uhd_installer_stage_win
   - provide_x410_fpga_images_stage
   jobs:

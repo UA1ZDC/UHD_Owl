@@ -5,9 +5,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-# NOTE! If you change the version in the following line, also change
-# UHD_CMAKE_MIN_VERSION in UHDMinDepVersions. (This won't take a variable).
-cmake_minimum_required(VERSION 3.12)
+# Note: All other minimums are in UHDMinDepVersions.cmake, but you can't use a
+# variable here.
+cmake_minimum_required(VERSION 3.22)
 if(POLICY CMP0048)
   cmake_policy(SET CMP0048 NEW) # Suppress Version warnings
 endif(POLICY CMP0048)
@@ -294,8 +294,10 @@ if(MSVC)
         -D_CRT_NONSTDC_NO_DEPRECATE
         -D_WINSOCK_DEPRECATED_NO_WARNINGS
     )
+    add_compile_definitions(_SILENCE_NONFLOATING_COMPLEX_DEPRECATION_WARNING)
     # Enable multi-threaded build and increase the number of addressable sections in an .obj file.
     add_compile_options(/MP /bigobj)
+    add_compile_options(/we4065 /we4068 /we4101 /we4244 /we4267)
 endif(MSVC)
 
 if(CYGWIN)
@@ -303,7 +305,7 @@ if(CYGWIN)
 endif(CYGWIN)
 
 if(WIN32)
-    add_definitions(-D_WIN32_WINNT=0x0501) # minimum version required is windows xp
+    add_definitions(-D_WIN32_WINNT=0x0600) # minimum version required is windows vista (required by gRPC)
     add_definitions(-DNOMINMAX) # disables stupidity and enables std::min and std::max
 endif(WIN32)
 
@@ -316,15 +318,23 @@ message(STATUS "Configuring Boost C++ Libraries...")
 # NO optional Boost components!
 # ALL required Boost components!
 set(UHD_BOOST_REQUIRED_COMPONENTS
-    chrono
-    date_time
     filesystem
+    # Only used by utils and examples, not libuhd:
     program_options
+    # Only used by nirio driver inside libuhd:
     serialization
     #system Boost.System is used, but explicitly listing it causes errors on some systems.
-    thread
-    unit_test_framework
+    #unit_test_framework Boost.Test is used, but listing it here causes problems when
+    #                    using static linking (the  Windows default).
+    #                    Package detection for 'Boost::unit_test_framework' is handled
+    #                    separately in UHDBoost.cmake to work around this issue.
 )
+if(MSVC)
+    # Appending Boost::regex, required on Windows.
+    # (variablee also used in lib/CMakeLists.txt)
+    set(UHD_BOOST_REQUIRED_ADDITIONAL_WINDOWS_COMPONENTS regex)
+endif(MSVC)
+list(APPEND UHD_BOOST_REQUIRED_COMPONENTS ${UHD_BOOST_REQUIRED_ADDITIONAL_WINDOWS_COMPONENTS})
 
 include(UHDBoost)
 

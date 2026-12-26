@@ -17,6 +17,7 @@
 #include <uhdlib/transport/io_service.hpp>
 #include <uhdlib/transport/link_if.hpp>
 #include <chrono>
+#include <climits>
 #include <memory>
 
 namespace uhd { namespace rfnoc {
@@ -62,7 +63,8 @@ public:
         fc_payload.num_bytes = counts.bytes;
         fc_payload.num_pkts  = counts.packets;
 
-        _fc_packet->refresh(buff->data(), header, fc_payload);
+        _fc_packet->refresh(
+            buff->data(), send_link->get_send_frame_size(), header, fc_payload);
         const size_t size = header.get_length();
 
         buff->set_packet_size(size);
@@ -274,7 +276,7 @@ public:
         header.set_seq_num(_data_seq_num);
         header.set_dst_epid(_send_header.get_dst_epid());
 
-        _strc_packet->refresh(buff->data(), header, _strc_pyld);
+        _strc_packet->refresh(buff->data(), _frame_size, header, _strc_pyld);
         const size_t size = header.get_length();
 
         buff->set_packet_size(size);
@@ -295,6 +297,13 @@ public:
         // and init get the same STRS response from the FPGA.
         _send_io->wait_for_dest_ready(UINT_MAX, 0);
     }
+
+    /*!
+     * Get transport configuration information
+     *
+     * \return device_addr_t containing transport configuration parameters
+     */
+    uhd::device_addr_t get_xport_info() const;
 
     /*!
      * Writes header into frame buffer and returns payload pointer
@@ -405,7 +414,8 @@ private:
      * \param buff the frame buffer to release
      * \param send_link the send link for flow control messages
      */
-    void _send_callback(buff_t::uptr buff, transport::send_link_if* send_link)
+    void _send_callback(
+        buff_t::uptr buff, transport::send_link_if* send_link, const bool fc_disabled)
     {
         // If the packet size is not a multiple of the word size, then we will
         // still occupy an integer multiple of word size bytes in the FPGA, so
@@ -413,15 +423,17 @@ private:
         const size_t packet_size_rounded = _round_pkt_size(buff->packet_size());
         send_link->release_send_buff(std::move(buff));
 
-        _fc_state.data_sent(packet_size_rounded);
+        if (!fc_disabled) {
+            _fc_state.data_sent(packet_size_rounded);
 
-        if (_fc_state.get_fc_resync_req_pending()
-            && _fc_state.dest_has_space(chdr::strc_payload::MAX_PACKET_SIZE)) {
-            const auto& xfer_counts = _fc_state.get_xfer_counts();
-            const size_t strc_size =
-                _round_pkt_size(_fc_sender.send_strc_resync(send_link, xfer_counts));
-            _fc_state.clear_fc_resync_req_pending();
-            _fc_state.data_sent(strc_size);
+            if (_fc_state.get_fc_resync_req_pending()
+                && _fc_state.dest_has_space(chdr::strc_payload::MAX_PACKET_SIZE)) {
+                const auto& xfer_counts = _fc_state.get_xfer_counts();
+                const size_t strc_size =
+                    _round_pkt_size(_fc_sender.send_strc_resync(send_link, xfer_counts));
+                _fc_state.clear_fc_resync_req_pending();
+                _fc_state.data_sent(strc_size);
+            }
         }
     }
 
@@ -489,6 +501,9 @@ private:
 
     //! The size of the send frame
     size_t _frame_size;
+
+    // Flow control parameters
+    fc_params_t _fc_params;
 
     // Disconnect callback
     disconnect_callback_t _disconnect;

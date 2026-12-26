@@ -17,8 +17,8 @@
 #include <uhd/utils/math.hpp>
 #include <uhd/utils/safe_call.hpp>
 #include <uhd/utils/tasks.hpp>
+#include <uhdlib/utils/narrow.hpp>
 #include <boost/format.hpp>
-#include <boost/thread/thread.hpp>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -178,7 +178,7 @@ struct usrp1_impl::io_impl
 
     std::atomic<bool> vandal_loop_exit;
     task::sptr vandal_task;
-    boost::system_time last_send_time;
+    std::chrono::time_point<std::chrono::steady_clock> last_send_time;
 };
 
 /*!
@@ -261,7 +261,7 @@ void usrp1_impl::rx_stream_on_off(bool enb)
 
 void usrp1_impl::tx_stream_on_off(bool enb)
 {
-    _io_impl->last_send_time = boost::get_system_time();
+    _io_impl->last_send_time = std::chrono::steady_clock::now();
     if (_tx_enabled and not enb)
         _io_impl->flush_send_buff();
     this->restore_tx(enb);
@@ -293,8 +293,8 @@ void usrp1_impl::vandal_conquest_loop(std::atomic<bool>& exit_loop)
 
             // shutoff transmit if it has been too long since send() was called
             if (_tx_enabled
-                and (boost::get_system_time() - _io_impl->last_send_time)
-                        > boost::posix_time::milliseconds(100)) {
+                and (std::chrono::steady_clock::now() - _io_impl->last_send_time
+                     > std::chrono::milliseconds(100))) {
                 this->tx_stream_on_off(false);
             }
 
@@ -375,6 +375,13 @@ public:
             "post_input_action is currently not implemented here!");
     }
 
+    uhd::device_addr_t get_stream_info(const size_t /*chan*/) const override
+    {
+        uhd::device_addr_t info;
+        info["max_num_samps"] = std::to_string(_max_num_samps);
+        return info;
+    }
+
 private:
     size_t _max_num_samps;
     soft_time_ctrl::sptr _stc;
@@ -445,6 +452,13 @@ public:
             "post_output_action is currently not implemented here!");
     }
 
+    uhd::device_addr_t get_stream_info(const size_t /*chan*/) const override
+    {
+        uhd::device_addr_t info;
+        info["max_num_samps"] = std::to_string(_max_num_samps);
+        return info;
+    }
+
 private:
     size_t _max_num_samps;
     soft_time_ctrl::sptr _stc;
@@ -511,7 +525,7 @@ void usrp1_impl::update_tick_rate(const double rate)
 uhd::meta_range_t usrp1_impl::get_rx_dsp_host_rates(void)
 {
     meta_range_t range;
-    const size_t div = this->has_rx_halfband() ? 2 : 1;
+    const int div = this->has_rx_halfband() ? 2 : 1;
     for (int rate = 256; rate >= 4; rate -= div) {
         range.push_back(range_t(_master_clock_rate / rate));
     }
@@ -521,7 +535,7 @@ uhd::meta_range_t usrp1_impl::get_rx_dsp_host_rates(void)
 uhd::meta_range_t usrp1_impl::get_tx_dsp_host_rates(void)
 {
     meta_range_t range;
-    const size_t div = this->has_tx_halfband() ? 2 : 1;
+    const int div = this->has_tx_halfband() ? 2 : 1;
     for (int rate = 256; rate >= 8; rate -= div) {
         range.push_back(range_t(_master_clock_rate / rate));
     }
@@ -530,8 +544,8 @@ uhd::meta_range_t usrp1_impl::get_tx_dsp_host_rates(void)
 
 double usrp1_impl::update_rx_samp_rate(size_t dspno, const double samp_rate)
 {
-    const size_t div  = this->has_rx_halfband() ? 2 : 1;
-    const size_t rate = std::lround(
+    const uint32_t div  = this->has_rx_halfband() ? 2U : 1U;
+    const uint32_t rate = std::lround(
         _master_clock_rate / this->get_rx_dsp_host_rates().clip(samp_rate, true));
 
     if (rate < 8 and this->has_rx_halfband())
@@ -561,9 +575,9 @@ double usrp1_impl::update_rx_samp_rate(size_t dspno, const double samp_rate)
 
 double usrp1_impl::update_tx_samp_rate(size_t dspno, const double samp_rate)
 {
-    const size_t div  = this->has_tx_halfband() ? 4 : 2; // doubled for codec interp
-    const size_t rate = std::lround(
-        _master_clock_rate / this->get_tx_dsp_host_rates().clip(samp_rate, true));
+    const uint32_t div  = this->has_tx_halfband() ? 4U : 2U; // doubled for codec interp
+    const uint32_t rate = uhd::narrow_cast<uint32_t>(std::lround(
+        _master_clock_rate / this->get_tx_dsp_host_rates().clip(samp_rate, true)));
 
     if (dspno == 0) { // only care if dsp0 is set since its homogeneous
         bool s = this->disable_tx();

@@ -16,10 +16,11 @@ uhd::time_spec_t calc_latency(
     const double tick_rate, const uhd::direction_t trx, const size_t nipc)
 {
     UHD_ASSERT_THROW(tick_rate > 0.0);
-    //! Complex Gain Latency of 6 clock cycles on RX path
-    //
-    // 4 cycles delay in complex multiplier
-    // 1 cycle delay in rounding and 1 cycle delay in clipping
+    /*! \brief Complex Gain Latency of 6 clock cycles on RX path.
+     *
+     * 4 cycles delay in complex multiplier
+     * 1 cycle delay in rounding and 1 cycle delay in clipping
+     */
     constexpr uint64_t _feature_cgain_latency = 6;
 
     if (trx == uhd::direction_t::TX_DIRECTION) {
@@ -28,8 +29,9 @@ uhd::time_spec_t calc_latency(
 
     } else { // RX
         const uint64_t core_rx_latency = (nipc > 1) ? 2 : 0;
-        return uhd::time_spec_t::from_ticks(
-            (-1.0) * nipc * (_feature_cgain_latency + core_rx_latency), tick_rate);
+        const int64_t negative_ticks =
+            -static_cast<int64_t>(nipc * (_feature_cgain_latency + core_rx_latency));
+        return uhd::time_spec_t::from_ticks(negative_ticks, tick_rate);
     }
 }
 

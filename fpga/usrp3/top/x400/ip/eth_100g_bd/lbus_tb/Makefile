@@ -24,7 +24,7 @@ include $(BASE_DIR)/../lib/fifo/Makefile.srcs
 #$(abspath ../../../build-ip/xczu28drffvg1517-1e/eth_100g_bd/eth_100g_bd/ip/eth_100g_bd_cmac_usplus_0_0/eth_100g_bd_cmac_usplus_0_0/example_design/eth_100g_bd_cmac_usplus_0_0_lbus2axis_segmented_top.v) \
 #$(abspath ../../../build-ip/xczu28drffvg1517-1e/eth_100g_bd/eth_100g_bd/ip/eth_100g_bd_cmac_usplus_0_0/eth_100g_bd_cmac_usplus_0_0/example_design/eth_100g_bd_cmac_usplus_0_0_axis2lbus_segmented_top.v) \
 
-DESIGN_SRCS = $(abspath \
+DESIGN_SRCS += $(abspath \
 $(abspath ../PkgEth100gLbus.sv) \
 $(abspath ../eth_100g_axis2lbus.sv) \
 $(abspath ../eth_100g_lbus2axis.sv) \
@@ -35,7 +35,7 @@ $(AXI4S_SV_SRCS) \
 #-------------------------------------------------
 # Testbench Specific
 #-------------------------------------------------
-MODELSIM_LIBS += secureip unimacro_ver unisims_ver xilinx_vip xpm fifo_generator_v13_2_5
+MODELSIM_LIBS += secureip unimacro_ver unisims_ver xilinx_vip xpm fifo_generator_v13_2_14
 MODELSIM_ARGS += glbl -t 1fs
 # Define toplevel module
 TB_TOP_MODULE ?= lbus_all_tb

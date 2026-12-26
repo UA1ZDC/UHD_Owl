@@ -56,6 +56,16 @@ VIVADO_MODE=batch
 endif
 
 # -------------------------------------------------------------------
+# Synth-only mode. Calling with SYNTH=1 will stop after synthesis.
+# Requires vivado_utils::exit_if_synth_only in build script after synthesis.
+# -------------------------------------------------------------------
+ifeq ($(SYNTH),1)
+VIV_SYNTH_ONLY=1
+else
+VIV_SYNTH_ONLY=0
+endif
+
+# -------------------------------------------------------------------
 # Project mode switch. Calling with PROJECT:=1 will use Vivado project file
 # -------------------------------------------------------------------
 ifeq ($(PROJECT),1)
@@ -71,10 +81,10 @@ endif
 	@echo "BUILDER: Checking tools..."
 	@echo -n "* "; bash --version | grep bash || (echo "ERROR: Bash not found in environment. Please install it"; exit 1;)
 	@echo -n "* "; python3 --version || (echo "ERROR: Python not found in environment. Please install it"; exit 1;)
-	@echo -n "* "; vivado -version 2>&1 | grep Vivado || (echo "ERROR: Vivado not found in environment. Please run setupenv.sh"; exit 1;)
+	@echo -n "* "; vivado -version 2>&1 | grep -i Vivado || (echo "ERROR: Vivado not found in environment. Please run setupenv.sh"; exit 1;)
 
 # -------------------------------------------------------------------
-# Intermediate build dirs 
+# Intermediate build dirs
 # -------------------------------------------------------------------
 .build_dirs:
 ifdef BUILD_DIR

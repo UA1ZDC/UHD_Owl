@@ -10,7 +10,6 @@
 #include <uhd/config.hpp>
 #include <uhd/types/wb_iface.hpp>
 #include <uhd/utils/noncopyable.hpp>
-#include <boost/utility.hpp>
 #include <memory>
 
 class user_settings_core_200 : uhd::noncopyable
@@ -21,7 +20,7 @@ public:
 
     virtual ~user_settings_core_200(void) = 0;
 
-    static sptr make(uhd::wb_iface::sptr iface, const size_t base);
+    static sptr make(uhd::wb_iface::sptr iface, const uint32_t base);
 
     virtual void set_reg(const user_reg_t& reg) = 0;
 };

@@ -9,6 +9,7 @@
 #include <uhd/utils/log.hpp>
 #include <uhd/utils/math.hpp>
 #include <uhdlib/usrp/dboard/fbx/fbx_dboard.hpp>
+#include <uhdlib/utils/narrow.hpp>
 #include <cstdlib>
 #include <sstream>
 
@@ -18,13 +19,12 @@ namespace uhd { namespace usrp { namespace fbx {
  * Structors
  *****************************************************************************/
 fbx_dboard_impl::fbx_dboard_impl(register_iface& reg_iface,
-    const size_t reg_base_address,
+    const uint32_t reg_base_address,
     time_accessor_fn_type&& time_accessor,
     const size_t db_idx,
     const std::string& radio_slot,
     const size_t num_tx_chans,
     const size_t num_rx_chans,
-    const std::string& rpc_prefix,
     const std::string& unique_id,
     uhd::usrp::x400_rpc_iface::sptr mb_rpcc,
     uhd::usrp::fbx_rpc_iface::sptr rpcc,
@@ -39,7 +39,7 @@ fbx_dboard_impl::fbx_dboard_impl(register_iface& reg_iface,
     , _time_accessor(time_accessor)
     , _radio_slot(radio_slot)
     , _db_idx(db_idx)
-    , _rpc_prefix(rpc_prefix)
+
     , _mb_rpcc(mb_rpcc)
     , _rpcc(rpcc)
     , _rfdcc(rfdcc)
@@ -253,7 +253,7 @@ void fbx_dboard_impl::_validate_lo_name(
  *****************************************************************************/
 eeprom_map_t fbx_dboard_impl::get_db_eeprom()
 {
-    return _mb_rpcc->get_db_eeprom(_db_idx);
+    return _mb_rpcc->get_db_eeprom(uhd::narrow_cast<uint32_t>(_db_idx));
 }
 
 size_t fbx_dboard_impl::get_chan_from_dboard_fe(
@@ -286,9 +286,10 @@ std::string fbx_dboard_impl::get_dboard_fe_from_chan(
 /*********************************************************************
  * ADC Self Cal API
  **********************************************************************/
-bool fbx_dboard_impl::select_adc_self_cal_gain(size_t chan)
+bool fbx_dboard_impl::select_adc_self_cal_gain(size_t chan, size_t mode)
 {
-    return _mb_rpcc->get_threshold_status(_db_idx, chan, 0);
+    return _mb_rpcc->get_dboard(_db_idx).get_threshold_status(
+        uhd::narrow_cast<uint32_t>(chan), uhd::narrow_cast<uint32_t>(mode), 0);
 }
 
 }}} // namespace uhd::usrp::fbx

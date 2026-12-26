@@ -18,39 +18,49 @@
 ########################################################################
 # setup project and compiler
 ########################################################################
-# In a pinch, this will work with older CMake versions too (down to 2.6),
-# but we set it to 3.5 to also work with newer CMake versions (4 and above).
-cmake_minimum_required(VERSION 3.5)
-#force the compiler because the check wont use the special flag below
-include(CMakeForceCompiler)
+cmake_minimum_required(VERSION 3.12)
 set(CMAKE_SYSTEM_NAME Generic)
-CMAKE_FORCE_C_COMPILER(zpu-elf-gcc GNU)
+set(CMAKE_C_COMPILER zpu-elf-gcc)
+set(CMAKE_C_FLAGS_INIT "-phi")
 project(USRP3_FW C)
 
-set(UHD_VERSION_HASH 0 CACHE INTEGER "UHD Version Hash")
-execute_process(COMMAND ${CMAKE_SOURCE_DIR}/utils/git-hash.sh OUTPUT_VARIABLE UHD_VERSION_HASH)
+set(UHD_VERSION_HASH "0" CACHE STRING "UHD Version Hash")
+execute_process(
+    COMMAND ${CMAKE_SOURCE_DIR}/utils/git-hash.sh
+    OUTPUT_VARIABLE UHD_VERSION_HASH
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+)
 add_definitions(-DUHD_VERSION_HASH=0x${UHD_VERSION_HASH})
 
 include_directories(include)
 
-find_package(PythonInterp)
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 ########################################################################
 # lwIP header include dirs
+# Upstream: lwIP main branch snapshot
+# Repo: https://github.com/lwip-tcpip/lwip
+# Reported version macros: 2.2.2-development
+# Pinned source commit: 3d896ba0a37ff3ce73270ca5e230707fe47f60e3
+# Snapshot date: 2026-08-05
+# How to update: 
+# 1. Navigate to the lwIP repository.
+# 2. Checkout the desired commit or branch.
+# 3. Update the LWIPDIR variable to point to the new source directory.
+# 4. Verify the pinned source commit and snapshot date.
+# 5. Copy the files needed to build the project into the appropriate directories.
 ########################################################################
-set(LWIPDIR ${CMAKE_SOURCE_DIR}/lwip/lwip-1.3.1)
+set(LWIPDIR ${CMAKE_SOURCE_DIR}/lwip/lwip-2.2.2)
 
 include_directories(
     ${CMAKE_SOURCE_DIR}/lwip
     ${CMAKE_SOURCE_DIR}/lwip_port
     ${LWIPDIR}/src/include
-    ${LWIPDIR}/src/include/ipv4
 )
 
 ########################################################################
 # misc flags for the gcc compiler
 ########################################################################
-set(CMAKE_C_FLAGS -phi) #always needed compile time and link time
 add_definitions(-Os)
 add_definitions(--std=gnu99)
 add_definitions(-Wall)
@@ -123,7 +133,7 @@ macro(GEN_OUTPUTS target pretty_name)
     #command to create a coe from bin
     add_custom_command(
         OUTPUT ${name}.coe DEPENDS ${name}.bin
-        COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/utils/bin_to_coe.py ${name}.bin ${name}.coe
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/utils/bin_to_coe.py ${name}.bin ${name}.coe
     )
     #add a top level target for output files
     add_custom_target(

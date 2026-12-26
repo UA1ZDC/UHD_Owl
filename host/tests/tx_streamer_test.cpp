@@ -70,6 +70,14 @@ public:
         return get_mtu() - get_chdr_hdr_len();
     }
 
+    uhd::device_addr_t get_xport_info() const
+    {
+        uhd::device_addr_t info;
+        info["type"] = "mock_tx_data_xport";
+        info["mtu"]  = std::to_string(get_mtu());
+        return info;
+    }
+
 
 private:
     mock_send_link::sptr _send_link;
@@ -228,7 +236,7 @@ BOOST_AUTO_TEST_CASE(test_send_one_channel_one_packet)
     // Allocate buffer and write data
     std::vector<std::complex<float>> buff(20);
     for (size_t i = 0; i < buff.size(); i++) {
-        buff[i] = std::complex<float>(i * 2, i * 2 + 1);
+        buff[i] = std::complex<float>(float(i) * 2, float(i) * 2 + 1);
     }
 
     // Send packets and check data
@@ -255,7 +263,8 @@ BOOST_AUTO_TEST_CASE(test_send_one_channel_one_packet)
         // Check data
         for (size_t j = 0; j < num_samps; j++) {
             const std::complex<uint16_t> value(
-                (j * 2) * SCALE_FACTOR, (j * 2 + 1) * SCALE_FACTOR);
+                static_cast<uint16_t>((j * 2) * SCALE_FACTOR),
+                static_cast<uint16_t>((j * 2 + 1) * SCALE_FACTOR));
             BOOST_CHECK_EQUAL(value, data[j]);
         }
 
@@ -528,7 +537,7 @@ BOOST_AUTO_TEST_CASE(test_send_one_channel_multi_packet)
     const size_t num_samps = spp * 4;
     std::vector<std::complex<double>> buff(num_samps);
     for (size_t i = 0; i < buff.size(); i++) {
-        buff[i] = std::complex<double>(i * 2, i * 2 + 1);
+        buff[i] = std::complex<double>(2.0 * i, 2.0 * i + 1.0);
     }
 
     // Send packets and check data
@@ -556,7 +565,7 @@ BOOST_AUTO_TEST_CASE(test_send_one_channel_multi_packet)
             for (size_t j = 0; j < packet_samps; j++) {
                 const size_t n = j + samps_checked;
                 const std::complex<uint16_t> value(
-                    (n * 2) * SCALE_FACTOR, (n * 2 + 1) * SCALE_FACTOR);
+                    uint16_t(n * 2 * SCALE_FACTOR), uint16_t((n * 2 + 1) * SCALE_FACTOR));
                 BOOST_CHECK_EQUAL(value, data[j]);
             }
 
@@ -591,7 +600,7 @@ BOOST_AUTO_TEST_CASE(test_send_two_channel_one_packet)
     // Allocate buffer and write data
     std::vector<std::complex<uint16_t>> buff(20);
     for (size_t i = 0; i < buff.size(); i++) {
-        buff[i] = std::complex<uint16_t>(i * 2, i * 2 + 1);
+        buff[i] = std::complex<uint16_t>(uint16_t(i * 2), uint16_t(i * 2 + 1));
     }
     std::vector<void*> buffs;
     for (size_t ch = 0; ch < 2; ch++) {
@@ -623,7 +632,7 @@ BOOST_AUTO_TEST_CASE(test_send_two_channel_one_packet)
 
             // Check data
             for (size_t j = 0; j < num_samps; j++) {
-                const std::complex<uint16_t> value((j * 2), (j * 2 + 1));
+                const std::complex<uint16_t> value(uint16_t(j * 2), uint16_t(j * 2 + 1));
                 BOOST_CHECK_EQUAL(value, data[j]);
             }
 
@@ -698,4 +707,56 @@ BOOST_AUTO_TEST_CASE(test_spp)
         BOOST_CHECK_EQUAL(
             streamer->get_max_num_samps(), max_pyld / sizeof(std::complex<uint16_t>));
     }
+}
+
+BOOST_AUTO_TEST_CASE(test_get_stream_info)
+{
+    const std::string cpu_format("fc32");
+    const std::string otw_format("sc16");
+    const size_t num_chans = 3;
+
+    auto send_links = make_links(num_chans);
+
+    // Create stream args with both formats
+    uhd::stream_args_t stream_args(cpu_format, otw_format);
+    auto streamer = std::make_shared<mock_tx_streamer>(num_chans, stream_args);
+    streamer->set_tick_rate(TICK_RATE);
+    streamer->set_samp_rate(SAMP_RATE);
+
+    // Connect channels with different scale factors
+    for (size_t i = 0; i < num_chans; i++) {
+        mock_tx_data_xport::uptr xport(
+            std::make_unique<mock_tx_data_xport>(send_links[i]));
+        const double scale = SCALE_FACTOR * (i + 1); // Different scale per channel
+        streamer->set_scale_factor(i, scale);
+        streamer->connect_channel(i, std::move(xport));
+    }
+
+    // Test stream info for each channel
+    for (size_t chan = 0; chan < num_chans; chan++) {
+        uhd::device_addr_t stream_info = streamer->get_stream_info(chan);
+
+        // Check basic stream info
+        BOOST_CHECK_EQUAL(stream_info["cpu_format"], cpu_format);
+        BOOST_CHECK_EQUAL(stream_info["otw_format"], otw_format);
+        const double expected_scale = SCALE_FACTOR * (chan + 1);
+        BOOST_CHECK_EQUAL(stream_info["scale_factor"], std::to_string(expected_scale));
+
+        // Check transport info is merged
+        BOOST_CHECK_EQUAL(stream_info["type"], "mock_tx_data_xport");
+        BOOST_CHECK_EQUAL(stream_info["mtu"], std::to_string(FRAME_SIZE));
+
+        // Test that no underscore-prefixed keys are present
+        for (const auto& key : stream_info.keys()) {
+            BOOST_CHECK(key.empty() || key[0] != '_');
+        }
+
+        std::cout << "TX Channel " << chan << " stream info:" << std::endl;
+        for (const auto& key : stream_info.keys()) {
+            std::cout << "  " << key << " = " << stream_info[key] << std::endl;
+        }
+    }
+
+    // Test invalid channel index
+    BOOST_CHECK_THROW(streamer->get_stream_info(num_chans), uhd::index_error);
 }

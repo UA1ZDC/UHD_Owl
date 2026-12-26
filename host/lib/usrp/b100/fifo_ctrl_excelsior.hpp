@@ -13,7 +13,6 @@
 #include <uhd/types/serial.hpp>
 #include <uhd/types/time_spec.hpp>
 #include <uhd/types/wb_iface.hpp>
-#include <boost/utility.hpp>
 #include <memory>
 #include <string>
 
@@ -23,8 +22,8 @@ struct fifo_ctrl_excelsior_config
     size_t async_sid_base;
     size_t num_async_chan;
     size_t ctrl_sid_base;
-    size_t spi_base;
-    size_t spi_rb;
+    uint32_t spi_base;
+    uint32_t spi_rb;
 };
 
 /*!

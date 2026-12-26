@@ -13,6 +13,7 @@ namespace py = pybind11;
 
 #include "multi_usrp_python.hpp"
 #include <uhd/usrp/multi_usrp.hpp>
+#include <uhd/utils/timeout.hpp>
 
 void export_multi_usrp(py::module& m)
 {
@@ -23,6 +24,8 @@ void export_multi_usrp(py::module& m)
     const auto ALL_LOS     = multi_usrp::ALL_LOS;
 
     // clang-format off
+    m.def("get_default_timeout"    , &uhd::get_default_timeout, py::arg("normal_timeout"), "Return a default timeout scaled by UHD_TIMEOUT_MULTIPLIER.");
+
     py::class_<multi_usrp, multi_usrp::sptr>(m, "multi_usrp")
 
         // Factory
@@ -30,6 +33,7 @@ void export_multi_usrp(py::module& m)
 
         // clang-format off
         .def("get_tree"                , [](multi_usrp& self){ return self.get_tree().get(); }, py::return_value_policy::reference_internal)
+        .def("get_device_args"         , &multi_usrp::get_device_args)
 
         // General USRP methods
         .def("get_rx_freq"             , &multi_usrp::get_rx_freq, py::arg("chan") = 0)
@@ -93,6 +97,7 @@ void export_multi_usrp(py::module& m)
         .def("get_mboard_sensor"       , &multi_usrp::get_mboard_sensor, py::arg("name"), py::arg("mboard") = 0)
         .def("get_mboard_sensor_names" , &multi_usrp::get_mboard_sensor_names, py::arg("mboard") = 0)
         .def("set_user_register"       , &multi_usrp::set_user_register, py::arg("addr"), py::arg("data"), py::arg("mboard") = ALL_MBOARDS)
+        .def("get_radio_control"       , [](multi_usrp& self, const uhd::direction_t trx, const size_t chan){ return &self.get_radio_control(trx, chan); }, py::arg("trx"), py::arg("chan") = 0, py::return_value_policy::reference_internal)
         .def("get_radio_control"       , [](multi_usrp& self, const size_t chan){ return &self.get_radio_control(chan); }, py::arg("chan") = 0, py::return_value_policy::reference_internal)
         .def("get_mb_controller"       , [](multi_usrp& self, const size_t chan){ return &self.get_mb_controller(chan); }, py::arg("mboard") = 0, py::return_value_policy::reference_internal)
 

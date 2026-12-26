@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-""" Test all python API functions for the connected device. """
+"""Test all python API functions for the connected device."""
 
 import argparse
 import sys
@@ -224,23 +224,30 @@ def list_test(usrp, prop, error_handling, post_hook=None, safe_values=None):
     getter = "get_{}".format(prop)
     setter = "set_{}".format(prop)
 
-    # lo_source function does not take int as argument
-    names = getattr(usrp, get_range)(0) if "lo_source" not in prop else getattr(usrp, get_range)()
+    # lo_source functions take (lo_name, chan) instead of just (chan)
+    is_lo_source = "lo_source" in prop
+    names = getattr(usrp, get_range)() if is_lo_source else getattr(usrp, get_range)(0)
     # Try to set every possible value.
     for name in names:
         if safe_values and name not in safe_values:
             print(f"Skipping value `{name}' for prop {prop}, considered unsafe.")
             continue
-        initial_value = getattr(usrp, getter)(0)
+        initial_value = (
+            getattr(usrp, getter)("all", 0) if is_lo_source else getattr(usrp, getter)(0)
+        )
         try:
-            getattr(usrp, setter)(name)
+            getattr(usrp, setter)(name, "all", 0) if is_lo_source else getattr(usrp, setter)(name)
         except RuntimeError as ex:
             raise Exception("error found in setting {} to {} => {}".format(prop, name, str(ex)))
         # Check if get function returns set value.
-        get_value = getattr(usrp, getter)(0)
+        get_value = getattr(usrp, getter)("all", 0) if is_lo_source else getattr(usrp, getter)(0)
         if get_value != name:
             raise Exception("Error in setting acceptable value in {}".format(prop))
-        getattr(usrp, setter)(initial_value)
+        (
+            getattr(usrp, setter)(initial_value, "all", 0)
+            if is_lo_source
+            else getattr(usrp, setter)(initial_value)
+        )
     if post_hook:
         post_hook()
     return True
@@ -441,6 +448,17 @@ def tree_test(usrp):
     return True
 
 
+def device_args_test(usrp, expected_args):
+    """Test get_device_args returns the constructor arguments."""
+    actual = usrp.get_device_args()
+    expected = uhd.types.DeviceAddr(expected_args)
+    assert isinstance(actual, uhd.types.DeviceAddr), f"Expected DeviceAddr, got {type(actual)}"
+    assert (
+        actual == expected
+    ), f"Expected device_args {expected.to_string()!r}, got {actual.to_string()!r}"
+    return True
+
+
 def power_test(usrp, direction, num_chans):
     """Test the power reference API.
 
@@ -508,12 +526,13 @@ def power_test(usrp, direction, num_chans):
     return True
 
 
-def run_api_test(usrp, device_config):
+def run_api_test(usrp, device_config, device_args=""):
     """Name functions to be tested.
 
     usrp -- device object to run tests on
     device_config -- Dictionary that contains further configuration for various
                      tests.
+    device_args -- Device argument string passed to MultiUSRP constructor.
     """
     num_rx_chans = device_config.get("num_rx_channels", usrp.get_rx_num_channels())
     num_tx_chans = device_config.get("num_tx_channels", usrp.get_tx_num_channels())
@@ -665,6 +684,7 @@ def run_api_test(usrp, device_config):
          lambda: filter_test(usrp, "tx", num_rx_chans)),
         (['clear_command_time'], usrp.clear_command_time),
         (['get_tree'], lambda: tree_test(usrp)),
+        (['get_device_args'], lambda: device_args_test(usrp, device_args)),
         (['has_rx_power_reference',
           'set_rx_power_reference',
           'get_rx_power_reference',
@@ -767,6 +787,19 @@ def get_device_config(usrp_type, device_config_path=None):
                 "get_gpio_banks",
             ],
         }
+    if usrp_type == "B310":
+        return {
+            "skip": [
+                # No DC offset on B310
+                "set_rx_dc_offset",
+                "set_tx_dc_offset",
+                # AGC not yet implemented
+                "set_rx_agc",
+                # No IQ imbalance on B310
+                "set_rx_iq_balance",
+                "set_tx_iq_balance",
+            ],
+        }
     if usrp_type == "x410":
         return {
             "skip": [
@@ -785,6 +818,29 @@ def get_device_config(usrp_type, device_config_path=None):
                 "set_tx_lo_export_enabled",
             ],
             "clock_sources": ["internal", "mboard"],
+        }
+    if usrp_type == "x420":
+        return {
+            "skip": [
+                # No AGC on HBX
+                "set_rx_agc",
+                # IQ imbalance not via API
+                "set_rx_iq_balance",
+                "set_tx_iq_balance",
+                # DC offset not via API
+                "set_rx_dc_offset",
+                "set_tx_dc_offset",
+                # No Filters on HBX
+                "get_rx_filter",
+                "set_rx_filter",
+                "get_rx_filter_names",
+                "get_tx_filter",
+                "set_tx_filter",
+                "get_tx_filter_names",
+                # Changing clock or time source after device init throws an error
+                "set_clock_source",
+                "set_time_source",
+            ]
         }
     if usrp_type == "x440":
         return {
@@ -838,7 +894,7 @@ def main():
     usrp = uhd.usrp.MultiUSRP(args.args)
     usrp_type = usrp.get_usrp_rx_info().get("mboard_id")
     device_config = get_device_config(usrp_type, args.device_config)
-    ret_val = run_api_test(usrp, device_config)
+    ret_val = run_api_test(usrp, device_config, args.args)
     if ret_val != 1:
         raise Exception("Python API Tester Received Errors")
     return ret_val

@@ -18,22 +18,28 @@ namespace uhd { namespace rfnoc {
 // (there are more in rfnoc_types.hpp that are public)
 //-----------------------------------------------------------------------------
 
-//! Device ID Type
-// Every USRP in the RFNoC graph will have *one* device_id. It is programmed
-// into the device during initialization through a non-RFNoC mechanism (e.g.,
-// via MPM or the ZPU).
+/*! \brief Device ID Type.
+ *
+ * Every USRP in the RFNoC graph will have *one* device_id. It is programmed
+ * into the device during initialization through a non-RFNoC mechanism (e.g.,
+ * via MPM or the ZPU).
+ */
 using device_id_t = uint16_t;
-//! Stream Endpoint Instance Number Type
-// These instance numbers are unique within a device (they are simply counted
-// up), but are not unique in a graph (every USRP will have its own set of SEPs).
+/*! \brief Stream Endpoint Instance Number Type.
+ *
+ * These instance numbers are unique within a device (they are simply counted
+ * up), but are not unique in a graph (every USRP will have its own set of SEPs).
+ */
 using sep_inst_t = uint16_t;
-//! Stream Endpoint Physical Address Type
-// This combination of device ID and SEP instance is unique in a graph. Note
-// that for the most part, we map an sep_addr_t to a sep_id_t. This limits us to
-// 2**16 combinations of device IDs and SEP instances, but that is more than
-// enough for all practical applications. We use sep_id_t when we need a compact
-// 16-bit address (e.g., in a CHDR header). We use a sep_addr_t when we need to
-// know which device this endpoint belongs to.
+/*! \brief Stream Endpoint Physical Address Type.
+ *
+ * This combination of device ID and SEP instance is unique in a graph. Note
+ * that for the most part, we map an sep_addr_t to a sep_id_t. This limits us to
+ * 2**16 combinations of device IDs and SEP instances, but that is more than
+ * enough for all practical applications. We use sep_id_t when we need a compact
+ * 16-bit address (e.g., in a CHDR header). We use a sep_addr_t when we need to
+ * know which device this endpoint belongs to.
+ */
 using sep_addr_t = std::pair<device_id_t, sep_inst_t>;
 //! Stream Endpoint Physical Address Type (first = source, second = destination)
 using sep_addr_pair_t = std::pair<sep_addr_t, sep_addr_t>;
@@ -45,7 +51,7 @@ using sep_vc_t = uint8_t;
 //! NULL/unassigned device ID
 static constexpr device_id_t NULL_DEVICE_ID = 0;
 //! NULL/unassigned device address
-static constexpr sep_addr_t NULL_DEVICE_ADDR{NULL_DEVICE_ID, 0};
+static constexpr sep_addr_t NULL_DEVICE_ADDR{NULL_DEVICE_ID, sep_inst_t{0}};
 //! NULL/unassigned stream endpoint ID
 static constexpr sep_id_t NULL_EPID = 0;
 

@@ -20,6 +20,7 @@ parameters:
   NUM_DRAM_BANKS: 2
   NUM_DRAM_CHANS: 8
   DRAM_WIDTH: 128
+  ENABLE_CLOCK_WD: True                   # Enable 1GS/s limit for shipping bitfiles
 
 # A list of all stream endpoints in design
 # ----------------------------------------
@@ -123,7 +124,7 @@ crossbar_routes:
 # This configuration only allows connections between Radio and Replay
 # blocks of the same index, e.g. Radio0<->Replay0 and Radio1<->Replay1
 # respectively.
-# All connections between Radio0<->Replay1 and Radio1<->Replay0 
+# All connections between Radio0<->Replay1 and Radio1<->Replay0
 # have been removed. Please update your host applications accordingly
 # to reflect these changes when upgrading from UHD 4.9.0 or earlier.
 #
@@ -138,7 +139,7 @@ crossbar_routes:
 #       EN_COMP_GAIN_RX: 0
 # - Save the updated rfnoc_image_core YAML file and rebuild the FPGA image
 #   using the rfnoc_image_builder utility (Vivado required).
-# 
+#
 #
 # crossbar_routes:
 #   #  eth0  eth2  dma   ep1   ep3   ep5   ep7   ep9   ep11  ep13  ep15
@@ -259,11 +260,11 @@ connections:
 # A list of all clock domain connections in design
 # ------------------------------------------------
 # Format: A list of connection maps (list of key-value pairs) with the following keys
-#   - srcblk  = Source block to connect (Always "_device"_)
+#   - srcblk  = Source block to connect (Always "_device_")
 #   - srcport = Clock domain on the source block to connect
 #   - dstblk  = Destination block to connect
 #   - dstport = Clock domain on the destination block to connect
 clk_domains:
-  - { srcblk: _device_, srcport: dram,   dstblk: replay0, dstport: mem   }
-  - { srcblk: _device_, srcport: dram,   dstblk: replay1, dstport: mem   }
+  - { srcblk: _device_, srcport: dram0,  dstblk: replay0, dstport: mem   }
+  - { srcblk: _device_, srcport: dram1,  dstblk: replay1, dstport: mem   }
   # Other clock domains are inherited from YAML include files

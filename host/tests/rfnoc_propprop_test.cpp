@@ -12,6 +12,7 @@
 #include <uhd/rfnoc/rfnoc_types.hpp>
 #include <uhd/utils/log.hpp>
 #include <uhdlib/rfnoc/clock_iface.hpp>
+#include <uhdlib/rfnoc/noc_block_make_args.hpp>
 #include <uhdlib/rfnoc/prop_accessor.hpp>
 #include <boost/test/unit_test.hpp>
 #include <algorithm>
@@ -247,17 +248,15 @@ BOOST_AUTO_TEST_CASE(test_failures)
     BOOST_REQUIRE_THROW(node_accessor.resolve_props(&mock2), uhd::resolve_error);
 }
 
-// Redeclare this here, since it's only defined outside of UHD_API
-noc_block_base::make_args_t::~make_args_t() = default;
 
 BOOST_AUTO_TEST_CASE(test_mtu_forwarding_policy_restrictions)
 {
     // Most of this is just dummy stuff required to correctly instantiate a
     // noc_block_base-derived block and is inconsequential to the test itself
     mock_block_container mbc;
-    mbc.reg_iface                     = std::make_shared<mock_reg_iface_t>();
-    mbc.tree                          = uhd::property_tree::make();
-    mbc.make_args                     = std::make_unique<noc_block_base::make_args_t>();
+    mbc.reg_iface = std::make_shared<mock_reg_iface_t>();
+    mbc.tree      = uhd::property_tree::make();
+    mbc.make_args = noc_block_base::make_args_ptr(new noc_block_base::make_args_int_t());
     mbc.make_args->noc_id             = 0x01020304;
     mbc.make_args->block_id           = block_id_t("0/Dummy#0");
     mbc.make_args->num_input_ports    = 2;
@@ -388,7 +387,8 @@ BOOST_AUTO_TEST_CASE(test_graph_ro_prop)
 
     const size_t rx_rssi_resolver_count = mock_rx_radio.rssi_resolver_count;
     UHD_LOG_INFO("TEST", "Now testing mock RSSI resolver/get prop");
-    UHD_LOG_DEBUG("TEST", "RX RSSI: " << mock_rx_radio.get_property<double>("rssi"));
+    const double rx_rssi = mock_rx_radio.get_property<double>("rssi");
+    UHD_LOG_DEBUG("TEST", "RX RSSI: " << rx_rssi);
     // The next value must match the value in graph.cpp. We have one additional
     // backward- and forward resolution.
     BOOST_CHECK_EQUAL(rx_rssi_resolver_count + 2, mock_rx_radio.rssi_resolver_count);
@@ -534,7 +534,8 @@ BOOST_AUTO_TEST_CASE(test_propagation_map)
 
     // Prime the output edge properties on the input block
     for (size_t i = 0; i < NUM_INPUTS; i++) {
-        input.set_edge_property<int>("prop", 100 + i, {res_source_info::OUTPUT_EDGE, i});
+        input.set_edge_property<int>(
+            "prop", static_cast<int>(100 + i), {res_source_info::OUTPUT_EDGE, i});
     }
 
     using graph_edge_t = uhd::rfnoc::detail::graph_t::graph_edge_t;
@@ -639,7 +640,7 @@ BOOST_AUTO_TEST_CASE(test_graph_node_deletion_resolver_fix)
 
     // Set the radio MCR; after graph committal, that should propagate
     // to the DDC input rate
-    const int ddc_input_rate = mock_ddc._samp_rate_in.get();
+    const double ddc_input_rate = mock_ddc._samp_rate_in.get();
     mock_rx_radio.set_property<double>("master_clock_rate", 100e6, 0);
     BOOST_CHECK_EQUAL(mock_ddc._samp_rate_in.get(), ddc_input_rate);
     graph.commit();

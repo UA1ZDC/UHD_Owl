@@ -7,6 +7,10 @@ parameters:
   type: boolean
   displayName: Run X410 Embedded Tests
   default: false
+- name: run_x420_embedded_tests
+  type: boolean
+  displayName: Run X420 Embedded Tests
+  default: false
 - name: run_x440_embedded_tests
   type: boolean
   displayName: Run X440 Embedded Tests
@@ -15,14 +19,26 @@ parameters:
   type: boolean
   displayName: Run Streaming Tests
   default: false
-- name: run_x440_streaming_tests
+- name: selected_streaming_tests
+  type: string
+  displayName: Streaming Tests Multi-Select (comma-separated)
+  default: 'B206,B210,X310_XG,X410_CG_400,X410_UC_200,X440_CG_400,X440_CG_1600'
+- name: run_remote_streaming_tests
   type: boolean
-  displayName: Run X440 Streaming Tests
+  displayName: Run Remote Streaming Tests
   default: false
+- name: selected_remote_streaming_tests
+  type: string
+  displayName: Remote Streaming Tests Multi-Select (comma-separated)
+  default: 'B310'
 - name: run_devtests
   type: boolean
   displayName: Run devtests
   default: false
+- name: selected_device_tests
+  type: string
+  displayName: Device Tests Multi-Select (comma-separated)
+  default: 'B206,B210,B310,E320,N310,N320,X310-OBX,X310-STC4,X310-TwinRX'
 - name: run_n310_rf_tests
   type: boolean
   displayName: Run N310 RF tests
@@ -31,13 +47,13 @@ parameters:
   type: boolean
   displayName: Run X310 + OBX RF tests
   default: false
-- name: run_obx_devtests
-  type: boolean
-  displayName: Run X310 + OBX devtests
-  default: false
 - name: run_x410_rf_tests
   type: boolean
   displayName: Run X410 RF tests
+  default: false
+- name: run_x420_rf_tests
+  type: boolean
+  displayName: Run X420 RF tests
   default: false
 - name: run_x440_rf_tests
   type: boolean
@@ -50,6 +66,10 @@ parameters:
 - name: run_lv_test
   type: boolean
   displayName: Run LabVIEW test
+  default: false
+- name: run_b310_rf_tests
+  type: boolean
+  displayName: Run B310 RF tests
   default: false
 - name: fpga_imgs_source
   type: string
@@ -70,11 +90,12 @@ parameters:
   - 'smoke'
   - 'full'
   - 'stress'
-- name: dpdkDirs
+- name: dpdkVersions
   type: object
   default:
-  - '/opt/dpdk-19.11'
-  - '/opt/dpdk-23.11'
+  - '21.11'
+  - '23.11'
+  - '25.11'
 - name: x300_fpga_matrix
   type: object
   default:
@@ -123,6 +144,14 @@ parameters:
       run: true
     X440_CG_1600:
       run: true
+- name: uploadSbomArtifacts
+  type: boolean
+  displayName: Publish SBOMs to DepTrack
+  default: false
+- name: sbomExclFromUpload
+  type: string
+  displayName: Don't upload listed SBOMs (space-separated list of image names)
+  default: ' '
 
 variables:
 - name: uhdFpgaArtifactSource
@@ -148,7 +177,7 @@ resources:
     branch: master
   - pipeline: usrp-kas-pipeline
     source: 'usrp-kas'
-    branch: kirkstone
+    branch: scarthgap
   # Keep this for now, but it should be removed once the mono pipeline is
   # fully populated.
   - pipeline: uhd_fpga_pipeline
@@ -159,7 +188,7 @@ resources:
     type: github
     name: EttusResearch/meta-ettus-dev
     endpoint: EttusResearch
-    ref: kirkstone
+    ref: scarthgap
   - repository: gr-ettus
     type: github
     name: EttusResearch/gr-ettusdev
@@ -170,10 +199,6 @@ resources:
     endpoint: EttusResearch
     name: EttusResearch/ettus-rts
     ref: master
-  - repository: hwtools
-    type: git
-    ref: refs/tags/pip/hwsetup/0.1/0.1.3
-    name: DevCentral/hwtools
   - repository: labview-usrp-examples
     type: github
     endpoint: EttusResearch
@@ -192,6 +217,22 @@ stages:
       uhdFpgaArtifactSource: ${{ variables.uhdFpgaArtifactSource }}
       fpga_imgs_source: ${{ variables.fpga_imgs_source }}
 
+- stage: test_uhd_x420_embedded_stage
+  displayName: Test X420 Embedded UHD
+  dependsOn: []
+  condition: ${{ parameters.run_x420_embedded_tests }}
+  jobs:
+  - template: templates/tests/job-uhd-x420-hardware-tests-s175.yml
+    parameters:
+      uhdArtifactSource: uhd_mono_pipeline
+      uhdFpgaArtifactSource: ${{ variables.uhdFpgaArtifactSource }}
+      fpga_imgs_source: ${{ variables.fpga_imgs_source }}
+      testLength: ${{ parameters.testLength }}
+      runPyTest: false
+      runPyTestNonRF: true
+      runDevTest: true
+      runSystemImageTest: true
+
 - stage: test_uhd_x440_embedded_stage
   displayName: Test X440 Embedded UHD
   dependsOn: []
@@ -203,56 +244,45 @@ stages:
       uhdFpgaArtifactSource: ${{ variables.uhdFpgaArtifactSource }}
       fpga_imgs_source: ${{ variables.fpga_imgs_source }}
 
-- stage: test_streaming_stage
-  displayName: Test UHD Streaming
+- stage: stage_uhd_streaming_tests
+  displayName: UHD Streaming Tests
   dependsOn: []
   condition: ${{ parameters.run_streaming_tests }}
   jobs:
-  - template: templates/job-uhd-streaming-tests-beauty.yml
+  - template: templates/job-uhd-streaming-tests.yml
     parameters:
       uhdSrcDir: $(Build.SourcesDirectory)/uhddev
       uhdArtifactSource: uhd_mono_pipeline
       uhdFpgaArtifactSource: ${{ variables.uhdFpgaArtifactSource }}
       testLength: ${{ parameters.testLength }}
-      dpdkDirs: '${{ parameters.dpdkDirs }}'
-  - template: templates/job-uhd-streaming-tests-s175.yml
-    parameters:
-      uhdSrcDir: $(Build.SourcesDirectory)/uhddev
-      uhdArtifactSource: uhd_mono_pipeline
-      uhdFpgaArtifactSource: ${{ variables.uhdFpgaArtifactSource }}
-      testLength: ${{ parameters.testLength }}
-      dpdkDirs: '${{ parameters.dpdkDirs }}'
+      dpdkVersions: ${{ parameters.dpdkVersions }}
+      selectedTests: ${{ split(replace(parameters.selected_streaming_tests, ' ', ''), ',') }}
 
-- stage: test_x440_streaming_stage
-  displayName: Test X440 Streaming
+- stage: stage_uhd_remote_streaming_tests
+  displayName: UHD Remote Streaming Tests
   dependsOn: []
-  condition: ${{ parameters.run_x440_streaming_tests }}
+  condition: ${{ parameters.run_remote_streaming_tests }}
   jobs:
-  - template: templates/job-uhd-streaming-tests-x440.yml
+  - template: templates/job-uhd-streaming-tests-remote.yml
     parameters:
       uhdSrcDir: $(Build.SourcesDirectory)/uhddev
       uhdArtifactSource: uhd_mono_pipeline
       uhdFpgaArtifactSource: ${{ variables.uhdFpgaArtifactSource }}
       testLength: ${{ parameters.testLength }}
-      dpdkDirs: '${{ parameters.dpdkDirs }}'
+      selectedTests: ${{ split(replace(parameters.selected_remote_streaming_tests, ' ', ''), ',') }}
 
-- stage: test_uhd_devtest
-  displayName: Test UHD Devtest
+- stage: test_uhd_devtests
+  displayName: UHD Device Tests
   dependsOn: []
   condition: ${{ parameters.run_devtests }}
   jobs:
-  - template: templates/job-uhd-devtest-rhombus.yml
+  - template: templates/job-uhd-device-tests.yml
     parameters:
       uhdSrcDir: $(Build.SourcesDirectory)
       uhdArtifactSource: uhd_mono_pipeline
       uhdFpgaArtifactSource: ${{ variables.uhdFpgaArtifactSource }}
       fpga_imgs_source: ${{ variables.fpga_imgs_source }}
-  - template: templates/job-uhd-devtest-s175.yml
-    parameters:
-      uhdSrcDir: $(Build.SourcesDirectory)
-      uhdArtifactSource: uhd_mono_pipeline
-      uhdFpgaArtifactSource: ${{ variables.uhdFpgaArtifactSource }}
-      fpga_imgs_source: ${{ variables.fpga_imgs_source }}
+      selectedTests: ${{ split(replace(parameters.selected_device_tests, ' ', ''), ',') }}
 
 - stage: test_n310_rf_tests
   displayName: Run N310 RF tests
@@ -280,17 +310,18 @@ stages:
       fpga_imgs_source: ${{ variables.fpga_imgs_source }}
       extra_rf_test_args: ${{ parameters.extra_rf_test_args }}
 
-- stage: test_obx_devtest
-  displayName: Test X310 + OBX Devtest
+- stage: test_b310_rf_tests
+  displayName: Test B310 RF Tests
   dependsOn: []
-  condition: ${{ parameters.run_obx_devtests }}
+  condition: ${{ parameters.run_b310_rf_tests }}
   jobs:
-  - template: templates/job-uhd-devtest-x310-obx.yml
+  - template: templates/job-uhd-rf-tests-b310.yml
     parameters:
-      uhdSrcDir: $(Build.SourcesDirectory)
+      uhdSrcDir: $(Build.SourcesDirectory)/uhddev
       uhdArtifactSource: uhd_mono_pipeline
       uhdFpgaArtifactSource: ${{ variables.uhdFpgaArtifactSource }}
       fpga_imgs_source: ${{ variables.fpga_imgs_source }}
+      extra_rf_test_args: ${{ parameters.extra_rf_test_args }}
 
 - stage: test_x410_rf_tests
   displayName: Run X410 RF tests
@@ -302,9 +333,26 @@ stages:
       uhdArtifactSource: uhd_mono_pipeline
       uhdFpgaArtifactSource: ${{ variables.uhdFpgaArtifactSource }}
       fpga_imgs_source: ${{ variables.fpga_imgs_source }}
+      runX410X4400RfSubset: true
       extra_rf_test_args: ${{ parameters.extra_rf_test_args }}
       testLength: ${{ parameters.testLength }}
 
+- stage: test_x420_rf_tests
+  displayName: Run X420 RF tests
+  dependsOn: []
+  condition: ${{ parameters.run_x420_rf_tests }}
+  jobs:
+  - template: templates/tests/job-uhd-x420-hardware-tests-s175.yml
+    parameters:
+      uhdArtifactSource: uhd_mono_pipeline
+      uhdFpgaArtifactSource: ${{ variables.uhdFpgaArtifactSource }}
+      fpga_imgs_source: ${{ variables.fpga_imgs_source }}
+      extra_rf_test_args: ${{ parameters.extra_rf_test_args }}
+      testLength: ${{ parameters.testLength }}
+      runPyTest: true
+      runPyTestNonRF: false
+      runDevTest: false
+      runSystemImageTest: false
 
 - stage: test_x440_rf_tests
   displayName: Run X440 RF tests
@@ -344,3 +392,10 @@ stages:
     parameters:
       uhdArtifactSource: uhd_mono_pipeline
       uhdFpgaArtifactSource: ${{ variables.uhdFpgaArtifactSource }}
+
+- ${{ if eq(parameters.uploadSbomArtifacts, true) }}:
+  - template: .ci/templates/stages-nisbom-uploads.yml@ettus-rts
+    parameters:
+      sbomExclFromUpload: ${{ parameters.sbomExclFromUpload }}
+      uhdArtifactSource: uhd_mono_pipeline
+      releaseBinaries: false

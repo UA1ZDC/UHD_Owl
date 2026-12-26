@@ -16,7 +16,7 @@
 #include <stdint.h>
 #include <memory>
 
-enum b200_product_t { B200, B210, B200MINI, B205MINI, B206MINI };
+enum b200_product_t : uint32_t { B200, B210, B200MINI, B205MINI, B206MINI };
 
 // These are actual USB PIDs (not Ettus Product IDs)
 const static uint16_t B200_VENDOR_ID      = 0x2500;
@@ -42,21 +42,21 @@ static const uhd::dict<uint16_t, b200_product_t> B2XX_PID_TO_PRODUCT{
 static const std::string B200_FW_FILE_NAME = "usrp_b200_fw.hex";
 static const std::string B200_BL_FILE_NAME = "usrp_b200_bl.img";
 
-//! Map the EEPROM product ID codes to the product
 // clang-format off
+//! Map the EEPROM product ID codes to the product
 static const uhd::dict<uint16_t, b200_product_t> B2XX_PRODUCT_ID{
-    {0x0001,             B200    },
-    {0x7737,             B200    },
+    {uint16_t{0x0001},   B200    },
+    {uint16_t{0x7737},   B200    },
     {B200_PRODUCT_NI_ID, B200    },
-    {0x0002,             B210    },
-    {0x7738,             B210    },
+    {uint16_t{0x0002},   B210    },
+    {uint16_t{0x7738},   B210    },
     {B210_PRODUCT_NI_ID, B210    },
-    {0x0003,             B200MINI},
-    {0x7739,             B200MINI},
-    {0x0004,             B205MINI},
-    {0x773a,             B205MINI},
-    {0x0005,             B206MINI},
-    {0x773b,             B206MINI}
+    {uint16_t{0x0003},   B200MINI},
+    {uint16_t{0x7739},   B200MINI},
+    {uint16_t{0x0004},   B205MINI},
+    {uint16_t{0x773a},   B205MINI},
+    {uint16_t{0x0005},   B206MINI},
+    {uint16_t{0x773b},   B206MINI}
 };
 // clang-format on
 

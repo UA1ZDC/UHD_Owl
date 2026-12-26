@@ -896,12 +896,22 @@ p.offset_info, td.offset_info {
 
                 
     <p>
+        <a class="register" href="#DIG_IFC_REGMAP|SPI_TRANSACTION_LSB">SPI_TRANSACTION_LSB</a>
+    </p>
+
+                
+    <p>
         <a class="register" href="#DIG_IFC_REGMAP|SPI_TRANSACTION_GO">SPI_TRANSACTION_GO</a>
     </p>
 
                 
     <p>
         <a class="register" href="#DIG_IFC_REGMAP|SPI_STATUS">SPI_STATUS</a>
+    </p>
+
+                
+    <p>
+        <a class="register" href="#DIG_IFC_REGMAP|SPI_FULL_RESPONSE_MSB">SPI_FULL_RESPONSE_MSB</a>
     </p>
 
                 
@@ -2337,6 +2347,11 @@ p.offset_info, td.offset_info {
                 
     <p>
         <a class="enum" id="a_VERSIONING_REGS_REGMAP|FPGA_VERSION" href="#VERSIONING_REGS_REGMAP|FPGA_VERSION">enum FPGA_VERSION</a>
+    </p>
+
+                
+    <p>
+        <a class="enum" id="a_VERSIONING_REGS_REGMAP|RF_CORE_200M_VERSION" href="#VERSIONING_REGS_REGMAP|RF_CORE_200M_VERSION">enum RF_CORE_200M_VERSION</a>
     </p>
 
                 
@@ -5340,9 +5355,9 @@ This port has a 40-bit address bus.</p></div>
                             </table>
                     </p>
                     <p class="reg_info">
-                            This register is defined in HDL source file x4xx_gpio_spi.v.
+                            This register is defined in HDL source file x4xx_gpio_spi.sv.
                                 <br />It uses RegType <strong>SPI_SETUP</strong> which is
-                                defined in HDL source file x4xx_gpio_spi.v.
+                                defined in HDL source file x4xx_gpio_spi.sv.
                     </p>
             </div>
         </div>
@@ -5362,7 +5377,7 @@ Set of configuration registers for the supported slaves.
                 
                     
                     <tr class="" valign="top">
-                        <td class="bits">31..28</td>
+                        <td class="bits">31..29</td>
                         <td>
                             <p><span class="name">Reserved</span><span class="attr">&nbsp;&nbsp;&nbsp;</span></p>
                             <p></p>
@@ -5370,7 +5385,7 @@ Set of configuration registers for the supported slaves.
                     </tr>
                     
                     <tr class="" valign="top">
-                        <td class="bits">27</td>
+                        <td class="bits">28</td>
                         <td>
                             <p><span class="name"><a name="DIG_IFC_REGMAP|SPI_SLAVE_CONFIG|MOSI_EDGE"></a>MOSI_EDGE</span><span class="attr">&nbsp;&nbsp;&nbsp;(initialvalue=0)</span></p>
                             <p>Controls the edge in which the MOSI line is updated.</br>
@@ -5380,7 +5395,7 @@ Set of configuration registers for the supported slaves.
                     </tr>
                     
                     <tr class="" valign="top">
-                        <td class="bits">26</td>
+                        <td class="bits">27</td>
                         <td>
                             <p><span class="name"><a name="DIG_IFC_REGMAP|SPI_SLAVE_CONFIG|MISO_EDGE"></a>MISO_EDGE</span><span class="attr">&nbsp;&nbsp;&nbsp;(initialvalue=0)</span></p>
                             <p>Controls the edge in which the MISO line is latched.</br>
@@ -5390,10 +5405,13 @@ Set of configuration registers for the supported slaves.
                     </tr>
                     
                     <tr class="" valign="top">
-                        <td class="bits">25..20</td>
+                        <td class="bits">26..20</td>
                         <td>
                             <p><span class="name"><a name="DIG_IFC_REGMAP|SPI_SLAVE_CONFIG|SPI_LENGTH"></a>SPI_LENGTH</span><span class="attr">&nbsp;&nbsp;&nbsp;(initialvalue=0)</span></p>
-                            <p>Indicates the length of SPI transactions to this slave.</p>
+                            <p>Indicates the length of SPI transactions to this slave.</br>
+            Valid transaction lengths are 1 through 64 bits. </br>
+            This is not checked on FPGA and other values will </br>
+            lead to undefined behavior.</p>
                         </td>
                     </tr>
                     
@@ -5516,7 +5534,7 @@ Set of configuration registers for the supported slaves.
                             Initial Value = 0x00000000
                     </p>
                     <p class="reg_info">
-                            This register is defined in HDL source file x4xx_gpio_spi.v.
+                            This register is defined in HDL source file x4xx_gpio_spi.sv.
                     </p>
             </div>
         </div>
@@ -5566,10 +5584,111 @@ Set of configuration registers for the supported slaves.
         
             
     <section class="register">
+        <a name="DIG_IFC_REGMAP|SPI_TRANSACTION_LSB"></a>
+        
+        <h3 class="register">
+            Offset 0x0014: SPI_TRANSACTION_LSB
+                Register
+            (W)
+            <a href="#DIG_IFC_REGMAP|SPI_TRANSACTION_LSB">&#x1F517;</a>
+        </h3>
+        <div class="sh">
+            <span class="opener sh-addrs">(<span class="sh-hidden">show</span><span class="sh-shown">hide</span> extended info)</span>
+            <div class="sh-content">
+                
+                <table class="extended_info">
+                        <tr>
+                                    <td class="outercell" rowspan="1">
+                                        <table border="0" cellspacing="0" cellpadding="0">
+                    <tr><td class="offset_info" align="right">Port <a href="#X440_FPGA|RFNoC Radio 0">RFNoC Radio 0</a></td></tr>
+                  </table>
+                                    </td>
+                                    <td class="outercell" rowspan="2">
+                                        <table border="0" cellspacing="0" cellpadding="0">
+  <tr><td class="offset_info" align="right"><a href="#RFNOC_RADIO_REGMAP|PERIPH_WINDOW">RFNOC_RADIO_REGMAP|PERIPH_WINDOW</a></td></tr>
+  <tr><td class="offset_info" align="right">&nbsp;&nbsp;0x080000</td></tr>
+</table>
+                                    </td>
+                                    <td class="outercell" rowspan="2">
+                                        <table border="0" cellspacing="0" cellpadding="0">
+  <tr><td class="offset_info" align="right"><a href="#RADIO_CTRLPORT_REGMAP|DIO_WINDOW">RADIO_CTRLPORT_REGMAP|DIO_WINDOW</a></td></tr>
+  <tr><td class="offset_info" align="right">&nbsp;&nbsp;0x00C000</td></tr>
+</table>
+                                    </td>
+                                    <td class="outercell" rowspan="2">
+                                        <table border="0" cellspacing="0" cellpadding="0">
+  <tr><td class="offset_info" align="right"><a href="#RADIO_DIO_REGMAP|DIGITAL_IFC_REGS">RADIO_DIO_REGMAP|DIGITAL_IFC_REGS</a></td></tr>
+  <tr><td class="offset_info" align="right">&nbsp;&nbsp;0x002000</td></tr>
+</table>
+                                    </td>
+                                    <td class="outercell" rowspan="2">
+                                        <table border="0" cellspacing="0" cellpadding="0">
+  <tr><td class="offset_info" align="right">SPI_TRANSACTION_LSB</td></tr>
+  <tr><td class="offset_info" align="right">&nbsp;&nbsp;offset=0x0014</td></tr>
+</table>
+                                    </td>
+                                <td class="outercell" rowspan="1">
+                                    <table border="0" cellspacing="0" cellpadding="0">
+                                        <tr>
+                                                <td class="offset_info">Total Offset =</td>
+                                                <td class="offset_info">0x08E014</td>
+                                        </tr>
+                                    </table>
+                                </td>
+                        </tr>
+                        <tr>
+                                    <td class="outercell" rowspan="1">
+                                        <table border="0" cellspacing="0" cellpadding="0">
+                    <tr><td class="offset_info" align="right">Port <a href="#X440_FPGA|RFNoC Radio 1">RFNoC Radio 1</a></td></tr>
+                  </table>
+                                    </td>
+                                                                                                                                                                                <td class="outercell" rowspan="1">
+                                    <table border="0" cellspacing="0" cellpadding="0">
+                                        <tr>
+                                                <td class="offset_info">Total Offset =</td>
+                                                <td class="offset_info">0x08E014</td>
+                                        </tr>
+                                    </table>
+                                </td>
+                        </tr>
+                </table>
+                    <p class="reg_info">
+                        
+                            Initial Value = 0x00000000
+                    </p>
+                    <p class="reg_info">
+                            This register is defined in HDL source file x4xx_gpio_spi.sv.
+                    </p>
+            </div>
+        </div>
+        <div class="info">
+            For SPI transactions with <a href="#DIG_IFC_REGMAP|SPI_SLAVE_CONFIG|SPI_LENGTH">SPI_SLAVE_CONFIG.SPI_LENGTH</a> > 32, this must be written
+        before <a href="#DIG_IFC_REGMAP|SPI_TRANSACTION_GO">SPI_TRANSACTION_GO</a>.
+        </div>
+        
+            <table class="bitfields" border="0" cellspacing="0" cellpadding="0">
+                <tr class="header"><td class="bits">Bits</td><td>Name</td></tr>
+                
+                    
+                    <tr class="" valign="top">
+                        <td class="bits">31..0w</td>
+                        <td>
+                            <p><span class="name"><a name="DIG_IFC_REGMAP|SPI_TRANSACTION_LSB|SPI_DATA_LSB"></a>SPI_DATA_LSB</span><span class="attr">&nbsp;&nbsp;&nbsp;(initialvalue=0)</span></p>
+                            <p>Left-aligned LSB payload for SPI transaction with <a href="#DIG_IFC_REGMAP|SPI_SLAVE_CONFIG|SPI_LENGTH">SPI_SLAVE_CONFIG.SPI_LENGTH</a> > 32.<br/>
+               See <a href="#DIG_IFC_REGMAP|SPI_TRANSACTION_GO">SPI_TRANSACTION_GO</a> for more information.</p>
+                        </td>
+                    </tr>
+            </table>
+    </section>
+
+
+        
+            
+    <section class="register">
         <a name="DIG_IFC_REGMAP|SPI_TRANSACTION_GO"></a>
         
         <h3 class="register">
-            Offset 0x0014: SPI_TRANSACTION_GO
+            Offset 0x0018: SPI_TRANSACTION_GO
                 Register
             (W)
             <a href="#DIG_IFC_REGMAP|SPI_TRANSACTION_GO">&#x1F517;</a>
@@ -5606,14 +5725,14 @@ Set of configuration registers for the supported slaves.
                                     <td class="outercell" rowspan="2">
                                         <table border="0" cellspacing="0" cellpadding="0">
   <tr><td class="offset_info" align="right">SPI_TRANSACTION_GO</td></tr>
-  <tr><td class="offset_info" align="right">&nbsp;&nbsp;offset=0x0014</td></tr>
+  <tr><td class="offset_info" align="right">&nbsp;&nbsp;offset=0x0018</td></tr>
 </table>
                                     </td>
                                 <td class="outercell" rowspan="1">
                                     <table border="0" cellspacing="0" cellpadding="0">
                                         <tr>
                                                 <td class="offset_info">Total Offset =</td>
-                                                <td class="offset_info">0x08E014</td>
+                                                <td class="offset_info">0x08E018</td>
                                         </tr>
                                     </table>
                                 </td>
@@ -5628,7 +5747,7 @@ Set of configuration registers for the supported slaves.
                                     <table border="0" cellspacing="0" cellpadding="0">
                                         <tr>
                                                 <td class="offset_info">Total Offset =</td>
-                                                <td class="offset_info">0x08E014</td>
+                                                <td class="offset_info">0x08E018</td>
                                         </tr>
                                     </table>
                                 </td>
@@ -5639,12 +5758,13 @@ Set of configuration registers for the supported slaves.
                             Initial Value = 0x00000000
                     </p>
                     <p class="reg_info">
-                            This register is defined in HDL source file x4xx_gpio_spi.v.
+                            This register is defined in HDL source file x4xx_gpio_spi.sv.
                     </p>
             </div>
         </div>
         <div class="info">
-            Starts a SPI transaction
+            Starts a SPI transaction. Does not check whether a previous transaction is still ongoing.
+        If so, the running transaction may be corrupted.
         </div>
         
             <table class="bitfields" border="0" cellspacing="0" cellpadding="0">
@@ -5655,8 +5775,12 @@ Set of configuration registers for the supported slaves.
                         <td class="bits">31..0w</td>
                         <td>
                             <p><span class="name"><a name="DIG_IFC_REGMAP|SPI_TRANSACTION_GO|SPI_DATA"></a>SPI_DATA</span><span class="attr">&nbsp;&nbsp;&nbsp;(initialvalue=0)</span></p>
-                            <p>Payload to be sent for the SPI transaction. If the payload is shorter than 32 bits,
-               it must be aligned to the MSbs in this field. LSbs are ignored in this scenario.</p>
+                            <p>Payload to be sent for the SPI transaction.<br/>
+               If the payload is shorter than 32 bits, it must be left-aligned.
+               The first transmitted bit is the MSB and data is shifted out to the left.<br/>
+               If the desired payload is longer than 32 bits, the remaining LSBs
+               must be written to <a href="#DIG_IFC_REGMAP|SPI_TRANSACTION_LSB|SPI_DATA_LSB">SPI_TRANSACTION_LSB.SPI_DATA_LSB</a> (left-aligned) before starting
+               the transaction.</p>
                         </td>
                     </tr>
             </table>
@@ -5669,7 +5793,7 @@ Set of configuration registers for the supported slaves.
         <a name="DIG_IFC_REGMAP|SPI_STATUS"></a>
         
         <h3 class="register">
-            Offset 0x0018: SPI_STATUS
+            Offset 0x001C: SPI_STATUS
                 Register
             (R)
             <a href="#DIG_IFC_REGMAP|SPI_STATUS">&#x1F517;</a>
@@ -5706,14 +5830,14 @@ Set of configuration registers for the supported slaves.
                                     <td class="outercell" rowspan="2">
                                         <table border="0" cellspacing="0" cellpadding="0">
   <tr><td class="offset_info" align="right">SPI_STATUS</td></tr>
-  <tr><td class="offset_info" align="right">&nbsp;&nbsp;offset=0x0018</td></tr>
+  <tr><td class="offset_info" align="right">&nbsp;&nbsp;offset=0x001C</td></tr>
 </table>
                                     </td>
                                 <td class="outercell" rowspan="1">
                                     <table border="0" cellspacing="0" cellpadding="0">
                                         <tr>
                                                 <td class="offset_info">Total Offset =</td>
-                                                <td class="offset_info">0x08E018</td>
+                                                <td class="offset_info">0x08E01C</td>
                                         </tr>
                                     </table>
                                 </td>
@@ -5728,7 +5852,7 @@ Set of configuration registers for the supported slaves.
                                     <table border="0" cellspacing="0" cellpadding="0">
                                         <tr>
                                                 <td class="offset_info">Total Offset =</td>
-                                                <td class="offset_info">0x08E018</td>
+                                                <td class="offset_info">0x08E01C</td>
                                         </tr>
                                     </table>
                                 </td>
@@ -5739,12 +5863,13 @@ Set of configuration registers for the supported slaves.
                             Initial Value = 0x00000000
                     </p>
                     <p class="reg_info">
-                            This register is defined in HDL source file x4xx_gpio_spi.v.
+                            This register is defined in HDL source file x4xx_gpio_spi.sv.
                     </p>
             </div>
         </div>
         <div class="info">
-            Contains the status of the SPI engine.
+            Contains the status of the SPI engine and the least-significant 31 bits of the response.
+        Also read SPI_FULL_RESPONSE_MSB for bit 32 or for transactions longer than 32 bits.
         </div>
         
             <table class="bitfields" border="0" cellspacing="0" cellpadding="0">
@@ -5752,26 +5877,119 @@ Set of configuration registers for the supported slaves.
                 
                     
                     <tr class="" valign="top">
-                        <td class="bits">31..25</td>
-                        <td>
-                            <p><span class="name">Reserved</span><span class="attr">&nbsp;&nbsp;&nbsp;</span></p>
-                            <p></p>
-                        </td>
-                    </tr>
-                    
-                    <tr class="" valign="top">
-                        <td class="bits">24</td>
+                        <td class="bits">31</td>
                         <td>
                             <p><span class="name"><a name="DIG_IFC_REGMAP|SPI_STATUS|SPI_READY"></a>SPI_READY</span><span class="attr">&nbsp;&nbsp;&nbsp;(initialvalue=0)</span></p>
                             <p>Indicates the SPI engine is ready to start a new SPI transaction.</p>
                         </td>
                     </tr>
                     
-                    <tr class="byte" valign="top">
-                        <td class="bits">23..0</td>
+                    <tr class="" valign="top">
+                        <td class="bits">30..0</td>
                         <td>
                             <p><span class="name"><a name="DIG_IFC_REGMAP|SPI_STATUS|SPI_RESPONSE"></a>SPI_RESPONSE</span><span class="attr">&nbsp;&nbsp;&nbsp;(initialvalue=0)</span></p>
-                            <p>Records the response of the last completed SPI transaction.</p>
+                            <p>Records only the least-significant 31 bits of the last completed SPI response.</p>
+                        </td>
+                    </tr>
+            </table>
+    </section>
+
+
+        
+            
+    <section class="register">
+        <a name="DIG_IFC_REGMAP|SPI_FULL_RESPONSE_MSB"></a>
+        
+        <h3 class="register">
+            Offset 0x0020: SPI_FULL_RESPONSE_MSB
+                Register
+            (R)
+            <a href="#DIG_IFC_REGMAP|SPI_FULL_RESPONSE_MSB">&#x1F517;</a>
+        </h3>
+        <div class="sh">
+            <span class="opener sh-addrs">(<span class="sh-hidden">show</span><span class="sh-shown">hide</span> extended info)</span>
+            <div class="sh-content">
+                
+                <table class="extended_info">
+                        <tr>
+                                    <td class="outercell" rowspan="1">
+                                        <table border="0" cellspacing="0" cellpadding="0">
+                    <tr><td class="offset_info" align="right">Port <a href="#X440_FPGA|RFNoC Radio 0">RFNoC Radio 0</a></td></tr>
+                  </table>
+                                    </td>
+                                    <td class="outercell" rowspan="2">
+                                        <table border="0" cellspacing="0" cellpadding="0">
+  <tr><td class="offset_info" align="right"><a href="#RFNOC_RADIO_REGMAP|PERIPH_WINDOW">RFNOC_RADIO_REGMAP|PERIPH_WINDOW</a></td></tr>
+  <tr><td class="offset_info" align="right">&nbsp;&nbsp;0x080000</td></tr>
+</table>
+                                    </td>
+                                    <td class="outercell" rowspan="2">
+                                        <table border="0" cellspacing="0" cellpadding="0">
+  <tr><td class="offset_info" align="right"><a href="#RADIO_CTRLPORT_REGMAP|DIO_WINDOW">RADIO_CTRLPORT_REGMAP|DIO_WINDOW</a></td></tr>
+  <tr><td class="offset_info" align="right">&nbsp;&nbsp;0x00C000</td></tr>
+</table>
+                                    </td>
+                                    <td class="outercell" rowspan="2">
+                                        <table border="0" cellspacing="0" cellpadding="0">
+  <tr><td class="offset_info" align="right"><a href="#RADIO_DIO_REGMAP|DIGITAL_IFC_REGS">RADIO_DIO_REGMAP|DIGITAL_IFC_REGS</a></td></tr>
+  <tr><td class="offset_info" align="right">&nbsp;&nbsp;0x002000</td></tr>
+</table>
+                                    </td>
+                                    <td class="outercell" rowspan="2">
+                                        <table border="0" cellspacing="0" cellpadding="0">
+  <tr><td class="offset_info" align="right">SPI_FULL_RESPONSE_MSB</td></tr>
+  <tr><td class="offset_info" align="right">&nbsp;&nbsp;offset=0x0020</td></tr>
+</table>
+                                    </td>
+                                <td class="outercell" rowspan="1">
+                                    <table border="0" cellspacing="0" cellpadding="0">
+                                        <tr>
+                                                <td class="offset_info">Total Offset =</td>
+                                                <td class="offset_info">0x08E020</td>
+                                        </tr>
+                                    </table>
+                                </td>
+                        </tr>
+                        <tr>
+                                    <td class="outercell" rowspan="1">
+                                        <table border="0" cellspacing="0" cellpadding="0">
+                    <tr><td class="offset_info" align="right">Port <a href="#X440_FPGA|RFNoC Radio 1">RFNoC Radio 1</a></td></tr>
+                  </table>
+                                    </td>
+                                                                                                                                                                                <td class="outercell" rowspan="1">
+                                    <table border="0" cellspacing="0" cellpadding="0">
+                                        <tr>
+                                                <td class="offset_info">Total Offset =</td>
+                                                <td class="offset_info">0x08E020</td>
+                                        </tr>
+                                    </table>
+                                </td>
+                        </tr>
+                </table>
+                    <p class="reg_info">
+                        
+                            Initial Value = 0x00000000
+                    </p>
+                    <p class="reg_info">
+                            This register is defined in HDL source file x4xx_gpio_spi.sv.
+                    </p>
+            </div>
+        </div>
+        <div class="info">
+            Contains bits 62 through 31 of the last completed SPI response.
+        For transactions shorter than 31 bits, the upper bits in this register are undefined.
+        The regmap does not expose the most significant bit (bit 63) of the response.
+        </div>
+        
+            <table class="bitfields" border="0" cellspacing="0" cellpadding="0">
+                <tr class="header"><td class="bits">Bits</td><td>Name</td></tr>
+                
+                    
+                    <tr class="" valign="top">
+                        <td class="bits">31..0</td>
+                        <td>
+                            <p><span class="name"><a name="DIG_IFC_REGMAP|SPI_FULL_RESPONSE_MSB|SPI_FULL_RESPONSE_MSB_DATA"></a>SPI_FULL_RESPONSE_MSB_DATA</span><span class="attr">&nbsp;&nbsp;&nbsp;(initialvalue=0)</span></p>
+                            <p></p>
                         </td>
                     </tr>
             </table>
@@ -5784,7 +6002,7 @@ Set of configuration registers for the supported slaves.
         <a name="DIG_IFC_REGMAP|CONTROLLER_INFO"></a>
         
         <h3 class="register">
-            Offset 0x001C: CONTROLLER_INFO
+            Offset 0x0024: CONTROLLER_INFO
                 Register
             (R)
             <a href="#DIG_IFC_REGMAP|CONTROLLER_INFO">&#x1F517;</a>
@@ -5821,14 +6039,14 @@ Set of configuration registers for the supported slaves.
                                     <td class="outercell" rowspan="2">
                                         <table border="0" cellspacing="0" cellpadding="0">
   <tr><td class="offset_info" align="right">CONTROLLER_INFO</td></tr>
-  <tr><td class="offset_info" align="right">&nbsp;&nbsp;offset=0x001C</td></tr>
+  <tr><td class="offset_info" align="right">&nbsp;&nbsp;offset=0x0024</td></tr>
 </table>
                                     </td>
                                 <td class="outercell" rowspan="1">
                                     <table border="0" cellspacing="0" cellpadding="0">
                                         <tr>
                                                 <td class="offset_info">Total Offset =</td>
-                                                <td class="offset_info">0x08E01C</td>
+                                                <td class="offset_info">0x08E024</td>
                                         </tr>
                                     </table>
                                 </td>
@@ -5843,7 +6061,7 @@ Set of configuration registers for the supported slaves.
                                     <table border="0" cellspacing="0" cellpadding="0">
                                         <tr>
                                                 <td class="offset_info">Total Offset =</td>
-                                                <td class="offset_info">0x08E01C</td>
+                                                <td class="offset_info">0x08E024</td>
                                         </tr>
                                     </table>
                                 </td>
@@ -5854,7 +6072,7 @@ Set of configuration registers for the supported slaves.
                             Initial Value not specified
                     </p>
                     <p class="reg_info">
-                            This register is defined in HDL source file x4xx_gpio_spi.v.
+                            This register is defined in HDL source file x4xx_gpio_spi.sv.
                     </p>
             </div>
         </div>
@@ -5949,7 +6167,7 @@ Set of configuration registers for the supported slaves.
  +--------------------------------------+</pre>
           </li>
           <li>
-            Up until FPGA compat number 10.0, the the bit order did not match the
+            Up until FPGA compat number 10.0, the bit order did not match the
             actual pin order on the frontpanel connectors. To compensate for this,
             the software had to apply a mapping table for the values in bitfield
             DIO_PORT_A (see parameter 'MAPPED_PIN_DIO_A' in x4xx.sv) and another
@@ -10577,7 +10795,7 @@ Controls which source is forwarded to the <a href="#DIO_REGMAP|DIO_MASTER_REGIST
             (HEC/ARC) left out).
           </li>
           <li>
-            Up until FPGA compat number 10.0, the the bit order did not match the
+            Up until FPGA compat number 10.0, the bit order did not match the
             actual pin order on the frontpanel connectors. To compensate for this,
             the software had to apply a mapping table for the values in bitfield
             DIO_PORT_A (see parameter 'MAPPED_PIN_DIO_A' in x4xx.sv) and another
@@ -22326,8 +22544,34 @@ Sets I/O state to control Sync Switch 5.
                             <td class="l">0x0</td>
                             <td class="l" style="text-align: left;">
                                 <p class="name">
-                                    <a name="RFDC_REGS_REGMAP|RFDC_BLOCK_INFO_ENUM|ENABLED"></a>
-                                    ENABLED
+                                    <a name="RFDC_REGS_REGMAP|RFDC_BLOCK_INFO_ENUM|REAL_MODE"></a>
+                                    REAL_MODE
+                                </p>
+                                
+                            </td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">1</td>
+                            <td class="l">0x1</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
+                                    <a name="RFDC_REGS_REGMAP|RFDC_BLOCK_INFO_ENUM|I_MODE"></a>
+                                    I_MODE
+                                </p>
+                                
+                            </td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">2</td>
+                            <td class="l">0x2</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
+                                    <a name="RFDC_REGS_REGMAP|RFDC_BLOCK_INFO_ENUM|Q_MODE"></a>
+                                    Q_MODE
                                 </p>
                                 
                             </td>
@@ -24787,8 +25031,9 @@ Sets I/O state to control Sync Switch 5.
                     <tr class="byte" valign="top">
                         <td class="bits">7..6</td>
                         <td>
-                            <p><span class="name"><a name="RFDC_REGS_REGMAP|RFDC_INFO_MEM|RESERVED2"></a>RESERVED2</span><span class="attr">&nbsp;&nbsp;&nbsp;</span></p>
-                            <p>Reserved for later use.</p>
+                            <p><span class="name"><a name="RFDC_REGS_REGMAP|RFDC_INFO_MEM|SUBCHANNEL"></a>SUBCHANNEL</span><span class="attr">&nbsp;&nbsp;&nbsp;</span></p>
+                            <p>If there are multiple physical paths per RFNoC channel this index is used to separate them.
+          I/Q converters linked together should share the same subchannel index.</p>
                         </td>
                     </tr>
                     
@@ -24814,7 +25059,7 @@ Sets I/O state to control Sync Switch 5.
                         <td class="bits">1..0</td>
                         <td>
                             <p><span class="name"><a name="RFDC_REGS_REGMAP|RFDC_INFO_MEM|BLOCK_MODE"></a>BLOCK_MODE</span><span class="attr">&nbsp;&nbsp;&nbsp;</span></p>
-                            <p>The state of this ADC/DAC.</p>
+                            <p>The mixer setting of this ADC/DAC.</p>
                                 
                                     <div class="sh">
                                         <p class="sh-enum">
@@ -24842,8 +25087,34 @@ Sets I/O state to control Sync Switch 5.
                             <td class="l">0x0</td>
                             <td class="l" style="text-align: left;">
                                 <p class="name">
-                                    <a name="RFDC_REGS_REGMAP|RFDC_BLOCK_INFO_ENUM|ENABLED"></a>
-                                    ENABLED
+                                    <a name="RFDC_REGS_REGMAP|RFDC_BLOCK_INFO_ENUM|REAL_MODE"></a>
+                                    REAL_MODE
+                                </p>
+                                
+                            </td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">1</td>
+                            <td class="l">0x1</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
+                                    <a name="RFDC_REGS_REGMAP|RFDC_BLOCK_INFO_ENUM|I_MODE"></a>
+                                    I_MODE
+                                </p>
+                                
+                            </td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">2</td>
+                            <td class="l">0x2</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
+                                    <a name="RFDC_REGS_REGMAP|RFDC_BLOCK_INFO_ENUM|Q_MODE"></a>
+                                    Q_MODE
                                 </p>
                                 
                             </td>
@@ -24978,7 +25249,17 @@ Sets I/O state to control Sync Switch 5.
                     </tr>
                     
                     <tr class="byte" valign="top">
-                        <td class="bits">15..10</td>
+                        <td class="bits">15</td>
+                        <td>
+                            <p><span class="name"><a name="RFDC_REGS_REGMAP|RFDC_INFO_REG|RFDC_CLK_DIV4_ENABLE"></a>RFDC_CLK_DIV4_ENABLE</span><span class="attr">&nbsp;&nbsp;&nbsp;(initialvalue=0)</span></p>
+                            <p>This flag applies to X410 only.
+          RFDC clock in PS block diagram gets divided by 4 if this flag is set.
+          The resulting ratio between rfdc_clk and rfdc_clk2x is 1:8.</p>
+                        </td>
+                    </tr>
+                    
+                    <tr class="" valign="top">
+                        <td class="bits">14..10</td>
                         <td>
                             <p><span class="name">Reserved</span><span class="attr">&nbsp;&nbsp;&nbsp;</span></p>
                             <p></p>
@@ -27432,8 +27713,34 @@ used with 100Gb ethernet</p></div></p>
                             <td class="l">0x00000000</td>
                             <td class="l" style="text-align: left;">
                                 <p class="name">
+                                    <a name="VERSIONING_REGS_REGMAP|FPGA_VERSION|FPGA_CURRENT_VERSION_MINOR"></a>
+                                    FPGA_CURRENT_VERSION_MINOR
+                                </p>
+                                
+                            </td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">0</td>
+                            <td class="l">0x00000000</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
                                     <a name="VERSIONING_REGS_REGMAP|FPGA_VERSION|FPGA_CURRENT_VERSION_BUILD"></a>
                                     FPGA_CURRENT_VERSION_BUILD
+                                </p>
+                                
+                            </td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">0</td>
+                            <td class="l">0x00000000</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
+                                    <a name="VERSIONING_REGS_REGMAP|FPGA_VERSION|FPGA_OLDEST_COMPATIBLE_VERSION_MINOR"></a>
+                                    FPGA_OLDEST_COMPATIBLE_VERSION_MINOR
                                 </p>
                                 
                             </td>
@@ -27454,34 +27761,8 @@ used with 100Gb ethernet</p></div></p>
             <tr valign="top">
                 
                     
-                        <td class="value">1</td>
-                            <td class="l">0x00000001</td>
-                            <td class="l" style="text-align: left;">
-                                <p class="name">
-                                    <a name="VERSIONING_REGS_REGMAP|FPGA_VERSION|FPGA_CURRENT_VERSION_MINOR"></a>
-                                    FPGA_CURRENT_VERSION_MINOR
-                                </p>
-                                
-                            </td>
-            </tr>
-            <tr valign="top">
-                
-                    
-                        <td class="value">1</td>
-                            <td class="l">0x00000001</td>
-                            <td class="l" style="text-align: left;">
-                                <p class="name">
-                                    <a name="VERSIONING_REGS_REGMAP|FPGA_VERSION|FPGA_OLDEST_COMPATIBLE_VERSION_MINOR"></a>
-                                    FPGA_OLDEST_COMPATIBLE_VERSION_MINOR
-                                </p>
-                                
-                            </td>
-            </tr>
-            <tr valign="top">
-                
-                    
-                        <td class="value">10</td>
-                            <td class="l">0x0000000A</td>
+                        <td class="value">12</td>
+                            <td class="l">0x0000000C</td>
                             <td class="l" style="text-align: left;">
                                 <p class="name">
                                     <a name="VERSIONING_REGS_REGMAP|FPGA_VERSION|FPGA_CURRENT_VERSION_MAJOR"></a>
@@ -27493,8 +27774,8 @@ used with 100Gb ethernet</p></div></p>
             <tr valign="top">
                 
                     
-                        <td class="value">10</td>
-                            <td class="l">0x0000000A</td>
+                        <td class="value">12</td>
+                            <td class="l">0x0000000C</td>
                             <td class="l" style="text-align: left;">
                                 <p class="name">
                                     <a name="VERSIONING_REGS_REGMAP|FPGA_VERSION|FPGA_OLDEST_COMPATIBLE_VERSION_MAJOR"></a>
@@ -27506,8 +27787,8 @@ used with 100Gb ethernet</p></div></p>
             <tr valign="top">
                 
                     
-                        <td class="value">621938963</td>
-                            <td class="l">0x25120913</td>
+                        <td class="value">638124305</td>
+                            <td class="l">0x26090111</td>
                             <td class="l" style="text-align: left;">
                                 <p class="name">
                                     <a name="VERSIONING_REGS_REGMAP|FPGA_VERSION|FPGA_VERSION_LAST_MODIFIED_TIME"></a>
@@ -27519,6 +27800,123 @@ used with 100Gb ethernet</p></div></p>
     </table>
     <p class="enum_info">
         This enumerated type is defined in HDL source file x4xx.sv.
+    </p>
+</section>
+
+        
+<section class="enum">
+        <a name="VERSIONING_REGS_REGMAP|RF_CORE_200M_VERSION"></a>
+        <h3 class="enum">RF_CORE_200M_VERSION Enumeration <a href="#VERSIONING_REGS_REGMAP|RF_CORE_200M_VERSION">&#x1F517;</a></h3>
+    200 MHz RF core (similar to full RF core but with fixed resamplers by 3).<BR/>
+        For guidance on when to update these revision numbers,
+        please refer to the register map documentation accordingly:
+        <li> Current version: <a href="#VERSIONING_REGS_REGMAP|CURRENT_VERSION">CURRENT_VERSION</a>
+        <li> Oldest compatible version: <a href="#VERSIONING_REGS_REGMAP|OLDEST_COMPATIBLE_VERSION">OLDEST_COMPATIBLE_VERSION</a>
+        <li> Version last modified: <a href="#VERSIONING_REGS_REGMAP|VERSION_LAST_MODIFIED">VERSION_LAST_MODIFIED</a>
+    
+    <table class="enum" border="0" cellspacing="0" cellpadding="0">
+        <tr class="header" valign="center">
+                <td class="value" colspan="2">Value</td>
+                <td class="l"  rowspan="2" colspan="1">Name</td>
+        </tr>
+            <tr class="header2" valign="bottom">
+                    <td class="value">Dec</td>
+                        <td class="l">Hex</td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">0</td>
+                            <td class="l">0x00000000</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
+                                    <a name="VERSIONING_REGS_REGMAP|RF_CORE_200M_VERSION|RF_CORE_200M_CURRENT_VERSION_MINOR"></a>
+                                    RF_CORE_200M_CURRENT_VERSION_MINOR
+                                </p>
+                                
+                            </td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">0</td>
+                            <td class="l">0x00000000</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
+                                    <a name="VERSIONING_REGS_REGMAP|RF_CORE_200M_VERSION|RF_CORE_200M_CURRENT_VERSION_BUILD"></a>
+                                    RF_CORE_200M_CURRENT_VERSION_BUILD
+                                </p>
+                                
+                            </td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">0</td>
+                            <td class="l">0x00000000</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
+                                    <a name="VERSIONING_REGS_REGMAP|RF_CORE_200M_VERSION|RF_CORE_200M_OLDEST_COMPATIBLE_VERSION_MINOR"></a>
+                                    RF_CORE_200M_OLDEST_COMPATIBLE_VERSION_MINOR
+                                </p>
+                                
+                            </td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">0</td>
+                            <td class="l">0x00000000</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
+                                    <a name="VERSIONING_REGS_REGMAP|RF_CORE_200M_VERSION|RF_CORE_200M_OLDEST_COMPATIBLE_VERSION_BUILD"></a>
+                                    RF_CORE_200M_OLDEST_COMPATIBLE_VERSION_BUILD
+                                </p>
+                                
+                            </td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">1</td>
+                            <td class="l">0x00000001</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
+                                    <a name="VERSIONING_REGS_REGMAP|RF_CORE_200M_VERSION|RF_CORE_200M_CURRENT_VERSION_MAJOR"></a>
+                                    RF_CORE_200M_CURRENT_VERSION_MAJOR
+                                </p>
+                                
+                            </td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">1</td>
+                            <td class="l">0x00000001</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
+                                    <a name="VERSIONING_REGS_REGMAP|RF_CORE_200M_VERSION|RF_CORE_200M_OLDEST_COMPATIBLE_VERSION_MAJOR"></a>
+                                    RF_CORE_200M_OLDEST_COMPATIBLE_VERSION_MAJOR
+                                </p>
+                                
+                            </td>
+            </tr>
+            <tr valign="top">
+                
+                    
+                        <td class="value">637870103</td>
+                            <td class="l">0x26052017</td>
+                            <td class="l" style="text-align: left;">
+                                <p class="name">
+                                    <a name="VERSIONING_REGS_REGMAP|RF_CORE_200M_VERSION|RF_CORE_200M_VERSION_LAST_MODIFIED_TIME"></a>
+                                    RF_CORE_200M_VERSION_LAST_MODIFIED_TIME
+                                </p>
+                                
+                            </td>
+            </tr>
+    </table>
+    <p class="enum_info">
+        This enumerated type is defined in HDL source file rf_core_200m_x440.sv.
     </p>
 </section>
 

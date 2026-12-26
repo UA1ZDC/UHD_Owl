@@ -9,9 +9,7 @@
 #include <uhd/types/sensors.hpp>
 #include <uhd/utils/log.hpp>
 #include <uhdlib/rfnoc/reg_iface_adapter.hpp>
-#include <boost/algorithm/string.hpp>
-#include <boost/algorithm/string/case_conv.hpp>
-#include <boost/algorithm/string/split.hpp>
+#include <uhdlib/utils/narrow.hpp>
 #include <string>
 #include <vector>
 
@@ -32,16 +30,16 @@ void e3xx_radio_control_impl::_init_defaults()
     // in arguments from the device args. So if block_args contains a
     // master_clock_rate key, then it should better be whatever the device is
     // configured to do.
-    auto block_args = get_block_args();
-    _master_clock_rate =
-        _rpcc->request_with_token<double>(_rpc_prefix + "get_master_clock_rate");
+    auto block_args    = get_block_args();
+    _master_clock_rate = db_rpc().get_master_clock_rate();
     const double block_args_mcr =
         block_args.cast<double>("master_clock_rate", _master_clock_rate);
     if (block_args_mcr != _master_clock_rate) {
-        throw uhd::runtime_error(
-            str(boost::format("Master clock rate mismatch. Device returns %f MHz, "
-                              "but should have been %f MHz.")
-                % (_master_clock_rate / 1e6) % (block_args_mcr / 1e6)));
+        UHD_LOG_THROW(uhd::runtime_error,
+            get_unique_id(),
+            "Master clock rate mismatch. Device returns "
+                << std::fixed << std::setprecision(6) << (_master_clock_rate / 1e6)
+                << " MHz, but should have been " << (block_args_mcr / 1e6) << " MHz.");
     }
     RFNOC_LOG_DEBUG("Master Clock Rate is: " << (_master_clock_rate / 1e6) << " MHz.");
     set_tick_rate(_master_clock_rate);
@@ -61,10 +59,8 @@ void e3xx_radio_control_impl::_init_defaults()
         radio_control_impl::set_tx_bandwidth(E3XX_DEFAULT_BANDWIDTH, chan);
     }
 
-    _rx_sensor_names = _rpcc->request_with_token<std::vector<std::string>>(
-        this->_rpc_prefix + "get_sensors", "RX");
-    _tx_sensor_names = _rpcc->request_with_token<std::vector<std::string>>(
-        this->_rpc_prefix + "get_sensors", "TX");
+    _rx_sensor_names = db_rpc().get_sensors("RX");
+    _tx_sensor_names = db_rpc().get_sensors("TX");
 
     // Cache the filter names
     // FIXME: Uncomment this
@@ -85,22 +81,25 @@ void e3xx_radio_control_impl::_init_peripherals()
         RFNOC_LOG_TRACE("Initializing DB GPIOs for channel " << radio_idx);
         // Note: The register offset is baked into the different _wb_iface
         // objects!
-        _db_gpio.emplace_back(usrp::gpio_atr::gpio_atr_3000::make(
-            _wb_ifaces.at(radio_idx),
-            usrp::gpio_atr::gpio_atr_offsets::make_write_only(
-                e3xx_regs::SR_DB_GPIO + (radio_idx * e3xx_regs::PERIPH_REG_CHAN_OFFSET),
-                e3xx_regs::PERIPH_REG_OFFSET)));
+        _db_gpio.emplace_back(
+            usrp::gpio_atr::gpio_atr_3000::make(_wb_ifaces.at(radio_idx),
+                usrp::gpio_atr::gpio_atr_offsets::make_write_only(
+                    uhd::narrow_cast<uint32_t>(
+                        e3xx_regs::SR_DB_GPIO
+                        + (radio_idx * e3xx_regs::PERIPH_REG_CHAN_OFFSET)),
+                    e3xx_regs::PERIPH_REG_OFFSET)));
         _db_gpio[radio_idx]->set_atr_mode(
             usrp::gpio_atr::MODE_ATR, usrp::gpio_atr::gpio_atr_3000::MASK_SET_ALL);
     }
     _leds_gpio.clear(); // Following the as-if rule, this can get optimized out
     for (size_t radio_idx = 0; radio_idx < E3XX_NUM_CHANS; radio_idx++) {
         RFNOC_LOG_TRACE("Initializing LED GPIOs for channel " << radio_idx);
-        _leds_gpio.emplace_back(
-            usrp::gpio_atr::gpio_atr_3000::make(_wb_ifaces.at(radio_idx),
-                usrp::gpio_atr::gpio_atr_offsets::make_write_only(
-                    e3xx_regs::SR_LEDS + (radio_idx * e3xx_regs::PERIPH_REG_CHAN_OFFSET),
-                    e3xx_regs::PERIPH_REG_OFFSET)));
+        _leds_gpio.emplace_back(usrp::gpio_atr::gpio_atr_3000::make(
+            _wb_ifaces.at(radio_idx),
+            usrp::gpio_atr::gpio_atr_offsets::make_write_only(
+                uhd::narrow_cast<uint32_t>(
+                    e3xx_regs::SR_LEDS + (radio_idx * e3xx_regs::PERIPH_REG_CHAN_OFFSET)),
+                e3xx_regs::PERIPH_REG_OFFSET)));
         _leds_gpio[radio_idx]->set_atr_mode(
             usrp::gpio_atr::MODE_ATR, usrp::gpio_atr::gpio_atr_3000::MASK_SET_ALL);
     }

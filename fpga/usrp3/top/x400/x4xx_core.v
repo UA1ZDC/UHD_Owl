@@ -53,6 +53,7 @@ module x4xx_core #(
   input wire rfnoc_ctrl_rst,
 
   input wire ce_clk,
+  input wire fast_ce_clk,
 
   // DRAM Bank 0
   input wire          dram0_sys_clk_p,
@@ -339,8 +340,8 @@ module x4xx_core #(
   input  wire                       nco_reset_done,
   input  wire                       noc_reset_sync_failed,
   output wire [7:0]                 sysref_wait_cycles,
-  output wire [NUM_TIMEKEEPERS-1:0] adc_reset_pulse,
-  output wire [NUM_TIMEKEEPERS-1:0] dac_reset_pulse,
+  output wire [NUM_TIMEKEEPERS-1:0] rx_gearbox_reset,
+  output wire [NUM_TIMEKEEPERS-1:0] tx_gearbox_reset,
 
   // Version (Constant)
   // Each component consists of a 96-bit vector (refer to versioning_utils.vh)
@@ -528,8 +529,8 @@ module x4xx_core #(
     .nco_reset_done                   (nco_reset_done),
     .noc_reset_sync_failed            (noc_reset_sync_failed),
     .sysref_wait_cycles               (sysref_wait_cycles),
-    .adc_reset_pulse                  (adc_reset_pulse),
-    .dac_reset_pulse                  (dac_reset_pulse),
+    .rx_gearbox_reset                 (rx_gearbox_reset),
+    .tx_gearbox_reset                 (tx_gearbox_reset),
     .tx_running                       (tx_running),
     .rx_running                       (rx_running),
     .qsfp_port_0_0_info               (qsfp_port_0_0_info),
@@ -578,9 +579,9 @@ module x4xx_core #(
 
   wire dram0_ui_clk;
   wire dram0_ui_clk_sync_rst;
+  wire dram1_ui_clk;
+  wire dram1_ui_clk_sync_rst;
 
-  wire dram_clk = dram0_ui_clk;
-  wire dram_rst = dram0_ui_clk_sync_rst;
   wire sys_rst  = rfnoc_chdr_rst;
 
   wire [               32*DRAM_PORTS_PER_BANK-1:0] dram0_axi_araddr;
@@ -676,8 +677,8 @@ module x4xx_core #(
     .dram1_sys_clk_n          (dram1_sys_clk_n),
     .dram0_ui_clk             (dram0_ui_clk),
     .dram0_ui_clk_sync_rst    (dram0_ui_clk_sync_rst),
-    .dram1_ui_clk             (),
-    .dram1_ui_clk_sync_rst    (),
+    .dram1_ui_clk             (dram1_ui_clk),
+    .dram1_ui_clk_sync_rst    (dram1_ui_clk_sync_rst),
     .dram0_ck_t               (dram0_ck_t),
     .dram0_ck_c               (dram0_ck_c),
     .dram0_cs_n               (dram0_cs_n),
@@ -706,9 +707,6 @@ module x4xx_core #(
     .dram1_dq                 (dram1_dq),
     .dram1_dqs_t              (dram1_dqs_t),
     .dram1_dqs_c              (dram1_dqs_c),
-    .dram_clk                 (dram_clk),
-    .dram_rst                 (dram_rst),
-    .dram_init_calib_complete (),
     .dram0_axi_araddr         (dram0_axi_araddr),
     .dram0_axi_arburst        (dram0_axi_arburst),
     .dram0_axi_arcache        (dram0_axi_arcache),
@@ -829,7 +827,7 @@ module x4xx_core #(
     .chdr_aclk                      (rfnoc_chdr_clk),
     .ctrl_aclk                      (rfnoc_ctrl_clk),
     .core_arst                      (areset),
-  `ifdef X440
+  `ifndef X410
     .radio0_clk                     (radio_clk[0]),
     .radio0_2x_clk                  (radio_clk_2x[0]),
     .radio1_clk                     (radio_clk[1]),
@@ -838,8 +836,10 @@ module x4xx_core #(
     .radio_clk                      (radio_clk[0]),
     .radio_2x_clk                   (radio_clk_2x[0]),
   `endif
-    .dram_clk                       (dram_clk),
+    .dram0_clk                      (dram0_ui_clk),
+    .dram1_clk                      (dram1_ui_clk),
     .ce_clk                         (ce_clk),
+    .fast_ce_clk                    (fast_ce_clk),
     .device_id                      (device_id),
     .dna                            (device_dna),
     .m_ctrlport_radio0_req_wr       (ctrlport_radio_req_wr      [0* 1+: 1]),
@@ -874,7 +874,7 @@ module x4xx_core #(
     .radio_tx_stb_radio0            ({       tx_stb0}),
     .radio_tx_data_radio0           ({      tx_data0}),
     .radio_tx_running_radio0        ({   tx_running0}),
-  `ifdef X440
+  `ifndef X410
     .radio_time0                    (radio_time[0*64+:64]),
     .radio_time1                    (radio_time[1*64+:64]),
     .pps0                           (pps_radioclk[0]     ),
@@ -883,7 +883,7 @@ module x4xx_core #(
     .radio_time                     (radio_time[0*64+:64]),
     .pps                            (pps_radioclk[0]     ),
   `endif
-    .dram0_axi_rst                  (dram_rst),
+    .dram0_axi_rst                  (dram0_ui_clk_sync_rst),
     .dram0_m_axi_awid               (dram0_axi_awid),
     .dram0_m_axi_awaddr             (dram0_axi_awaddr),
     .dram0_m_axi_awlen              (dram0_axi_awlen),
@@ -928,7 +928,7 @@ module x4xx_core #(
     .dram0_m_axi_ruser              (0),
     .dram0_m_axi_rvalid             (dram0_axi_rvalid),
     .dram0_m_axi_rready             (dram0_axi_rready),
-    .dram1_axi_rst                  (dram_rst),
+    .dram1_axi_rst                  (dram1_ui_clk_sync_rst),
     .dram1_m_axi_awid               (dram1_axi_awid),
     .dram1_m_axi_awaddr             (dram1_axi_awaddr),
     .dram1_m_axi_awlen              (dram1_axi_awlen),

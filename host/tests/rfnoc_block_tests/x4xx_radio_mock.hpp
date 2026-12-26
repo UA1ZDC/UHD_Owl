@@ -12,6 +12,7 @@
 #include <uhd/rfnoc/node_accessor.hpp>
 #include <uhd/utils/log.hpp>
 #include <uhdlib/rfnoc/clock_iface.hpp>
+#include <uhdlib/rfnoc/noc_block_make_args.hpp>
 #include <chrono>
 #include <iostream>
 
@@ -20,9 +21,6 @@ using namespace uhd::rfnoc;
 using namespace std::chrono_literals;
 using namespace uhd::usrp::zbx;
 using namespace uhd::experts;
-
-// Redeclare this here, since it's only defined outside of UHD_API
-noc_block_base::make_args_t::~make_args_t() = default;
 
 namespace {
 /* This class extends mock_reg_iface_t by adding a constructor that initializes
@@ -52,17 +50,14 @@ public:
     x4xx_radio_mock_reg_iface_t(size_t num_channels)
     {
         for (size_t chan = 0; chan < num_channels; chan++) {
+            uint32_t reg_chan_offset =
+                static_cast<uint32_t>(chan) * radio_control_impl::regmap::REG_CHAN_OFFSET;
             const uint32_t reg_compat =
-                radio_control_impl::regmap::REG_COMPAT_NUM
-                + chan * radio_control_impl::regmap::REG_CHAN_OFFSET;
+                radio_control_impl::regmap::REG_COMPAT_NUM + reg_chan_offset;
             read_memory[reg_compat] = (radio_control_impl::MINOR_COMPAT
                                        | (radio_control_impl::MAJOR_COMPAT << 16));
-            read_memory[tx_cgain_offset
-                        + chan * radio_control_impl::regmap::REG_CHAN_OFFSET] =
-                0x00010000; // unity gain
-            read_memory[rx_cgain_offset
-                        + chan * radio_control_impl::regmap::REG_CHAN_OFFSET] =
-                0x00010000; // unity gain
+            read_memory[tx_cgain_offset + reg_chan_offset] = 0x00010000; // unity gain
+            read_memory[rx_cgain_offset + reg_chan_offset] = 0x00010000; // unity gain
         }
         read_memory[radio_control_impl::regmap::REG_RADIO_WIDTH] =
             (32 /* bits per sample */ << 16) | 1 /* sample per clock */;
@@ -251,9 +246,10 @@ public:
  */
 constexpr size_t DEFAULT_MTU = 8000;
 
-//! Helper class to make sure we get the most logging. The logging level can be
-// overridden using a special test-specific environment variable,
-// `UHD_UNITTEST_LOG_LEVEL`.
+/*! Helper class to make sure we get the most logging. The logging level can be
+ * overridden using a special test-specific environment variable,
+ * `UHD_UNITTEST_LOG_LEVEL`.
+ */
 struct uhd_log_enabler
 {
     uhd_log_enabler(uhd::log::severity_level level)
@@ -287,7 +283,7 @@ struct x400_radio_fixture
         , num_output_ports(num_channels)
         , reg_iface(std::make_shared<x4xx_radio_mock_reg_iface_t>(num_channels))
         , rpcs(std::make_shared<uhd::test::x4xx_mock_rpc_server>(device_info))
-        , mbc(std::make_shared<mpmd_mb_controller>(rpcs, device_info))
+        , mbc(std::make_shared<mpmd_mb_controller>(rpcs, device_info, 0))
         , block_container(get_mock_block(RADIO_BLOCK,
               num_channels,
               num_channels,
@@ -300,7 +296,7 @@ struct x400_radio_fixture
         // Override the timebase clock interface with the mcr frequency
         // This fixes the issue where get_tick_rate() returns 0.0 in tests
         auto tb_clock = std::make_shared<uhd::rfnoc::clock_iface>(
-            "radio_clk", rpcs->get_master_clock_rate());
+            "radio_clk", rpcs->get_dboard(0).get_master_clock_rate());
         block_container.make_args->tb_clk_iface = tb_clock;
 
         test_radio = block_container.get_block<x400_radio_control_impl>();

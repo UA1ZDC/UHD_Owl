@@ -9,6 +9,7 @@
 #include "magnesium_radio_control.hpp"
 #include <uhd/exception.hpp>
 #include <uhd/utils/log.hpp>
+#include <boost/format.hpp>
 
 using namespace uhd;
 using namespace uhd::usrp;
@@ -103,7 +104,7 @@ double magnesium_radio_control_impl::_dsa_set_att(
 {
     RFNOC_LOG_TRACE(__func__ << "(att="
                              << "att dB, chan=" << chan << ", dir=" << dir << ")")
-    const uint32_t dsa_val = 2 * att;
+    const uint32_t dsa_val = uhd::narrow_cast<uint32_t>(2 * att);
 
     _set_dsa_val(chan, dir, dsa_val);
     if (dir == RX_DIRECTION or dir == DX_DIRECTION) {

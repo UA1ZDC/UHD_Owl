@@ -22,7 +22,7 @@ include $(BASE_DIR)/../lib/fifo/Makefile.srcs
 include $(BASE_DIR)/../lib/axi/Makefile.srcs
 include $(BASE_DIR)/../lib/control/Makefile.srcs
 
-DESIGN_SRCS = $(abspath \
+DESIGN_SRCS += $(abspath \
 $(FIFO_SRCS) \
 $(AXI_SRCS) \
 $(CONTROL_LIB_SRCS) \
@@ -39,16 +39,12 @@ IP_DIR = ../../ip
 # *after* defining the IP_DIR
 include $(IP_DIR)/ddr3_32bit/Makefile.inc
 include $(IP_DIR)/axi_intercon_2x64_128_bd/Makefile.inc
-include $(IP_DIR)/fifo_short_2clk/Makefile.inc
-include $(IP_DIR)/fifo_4k_2clk/Makefile.inc
 include $(IP_DIR)/axi4_dualport_sram/Makefile.inc
 
 DESIGN_SRCS += $(abspath \
 $(IP_DDR3_32BIT_SRCS) \
 $(IP_AXI_INTERCON_2X64_128_SRCS) \
 $(IP_AXI_INTERCON_2X64_128_BD_SRCS) \
-$(IP_FIFO_4K_2CLK_SRCS) \
-$(IP_FIFO_SHORT_2CLK_SRCS) \
 $(IP_AXI4_BRAM_SRCS) \
 )
 
@@ -57,14 +53,14 @@ $(IP_AXI4_BRAM_SRCS) \
 #-------------------------------------------------
 
 MODELSIM_IP_SRCS = $(wildcard $(abspath \
-$(IP_BUILD_DIR)/fifo_short_2clk/sim/fifo_short_2clk.v \
 $(IP_BUILD_DIR)/axi4_dualport_sram/sim/axi4_dualport_sram.v \
 $(VIVADO_PATH)/data/verilog/src/glbl.v \
 ))
 
 MODELSIM_LIBS += \
-fifo_generator_v13_2_5 \
-blk_mem_gen_v8_4_4 \
+xpm \
+fifo_generator_v13_2_14 \
+blk_mem_gen_v8_4_12 \
 
 modelsim vlint : SIM_SRCS += $(MODELSIM_IP_SRCS)
 

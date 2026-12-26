@@ -35,9 +35,10 @@ constexpr double PLL_LOCK_TIME = 200e-6; // s
 
 // Valid input/reference frequencies (fOSC)
 //
-// NOTE: These frequencies are valid for X400/ZBX. If we need to use this
+// NOTE: These frequencies are valid for X400 (ZBX and HBX). If we need to use this
 // driver elsewhere, this part needs to be refactored.
-const std::set<double> VALID_FOSC{61.44e6, 64e6, 62.5e6, 50e6};
+const std::set<double> VALID_FOSC{
+    61.44e6, 64e6, 62.5e6, 50e6, 39.0625e6, 31.25e6, 30.72e6};
 
 
 }; // namespace
@@ -48,19 +49,22 @@ class lmx2572_impl : public lmx2572_iface
 public:
     enum class muxout_state_t { LOCKDETECT, SDO };
 
-    explicit lmx2572_impl(
-        write_fn_t&& poke_fn, read_fn_t&& peek_fn, sleep_fn_t&& sleep_fn)
+    explicit lmx2572_impl(write_fn_t&& poke_fn,
+        read_fn_t&& peek_fn,
+        sleep_fn_t&& sleep_fn,
+        const std::string& unique_id = "")
         : _poke16(std::move(poke_fn))
         , _peek16(std::move(peek_fn))
         , _sleep(std::move(sleep_fn))
         , _regs()
+        , _log_id(unique_id.empty() ? LOG_ID : unique_id + "::" + LOG_ID)
     {
         _regs.save_state();
     }
 
     void commit() override
     {
-        UHD_LOG_TRACE(LOG_ID, "Storing register cache to LMX2572...");
+        UHD_LOG_TRACE(_log_id, "Storing register cache to LMX2572...");
         const auto changed_addrs = _regs.get_changed_addrs<uint8_t>();
         for (const auto addr : changed_addrs) {
             // We write R0 last, for double-buffering
@@ -71,7 +75,7 @@ public:
         }
         _poke16(0, _regs.get_reg(0));
         _regs.save_state();
-        UHD_LOG_TRACE(LOG_ID,
+        UHD_LOG_TRACE(_log_id,
             "Storing cache complete: Updated " << changed_addrs.size() << " registers.");
     }
 
@@ -115,22 +119,23 @@ public:
         // magic constant:
         const auto magic125 = _peek16(125);
         if (magic125 != 0x2288) {
-            UHD_LOG_ERROR(LOG_ID,
+            UHD_LOG_ERROR(_log_id,
                 "Unable to communicate with LMX2572! Expected R125==0x2288, got: "
                     << std::hex << magic125 << std::dec);
             throw uhd::runtime_error("Unable to communicate to LMX2572!");
         }
-        UHD_LOG_TRACE(LOG_ID, "Communication with LMX2572 successful.");
+        UHD_LOG_TRACE(_log_id, "Communication with LMX2572 successful.");
         // Now set _regs into a sensible state
         _set_defaults();
         // Now write the regs in reverse order, skipping RO regs
         const auto ro_regs = _regs.get_ro_regs();
         // Write R0 last for the double buffering
         for (int addr = _regs.get_num_regs() - 2; addr >= 0; addr--) {
-            if (ro_regs.count(addr)) {
+            if (ro_regs.count(uhd::narrow_cast<uint8_t>(addr))) {
                 continue;
             }
-            _poke16(uhd::narrow_cast<uint8_t>(addr), _regs.get_reg(addr));
+            _poke16(uhd::narrow_cast<uint8_t>(addr),
+                _regs.get_reg(uhd::narrow_cast<uint8_t>(addr)));
         }
         _regs.save_state();
     }
@@ -247,7 +252,7 @@ public:
     {
         // Sanity check
         if (target_freq > MAX_OUT_FREQ || target_freq < MIN_OUT_FREQ) {
-            UHD_LOG_ERROR(LOG_ID,
+            UHD_LOG_ERROR(_log_id,
                 "Invalid LMX2572 target frequency! Must be in ["
                     << (MIN_OUT_FREQ / 1e6) << " MHz, " << (MAX_OUT_FREQ / 1e6)
                     << " MHz]!");
@@ -304,9 +309,10 @@ public:
                 double(std::numeric_limits<uint32_t>::max()))));
         UHD_ASSERT_THROW(PLL_DEN > 0);
         // This is where we do the N=N'/2 division from Section 8.1.6:
-        const double N_real    = fVCO / (fPD * p);
-        const uint32_t N       = static_cast<uint32_t>(std::floor(N_real));
-        const uint32_t PLL_NUM = std::round((N_real - double(N)) * PLL_DEN);
+        const double N_real = fVCO / (fPD * p);
+        const uint32_t N    = static_cast<uint32_t>(std::floor(N_real));
+        const uint32_t PLL_NUM =
+            uhd::narrow_cast<uint32_t>(std::lround((N_real - double(N)) * PLL_DEN));
 
         // See datasheet (Section 7.3.4):
         // Equation (2): fVCO = fPD * [PLL_N + (PLL_NUM / PLL_DEN)] * p
@@ -317,7 +323,7 @@ public:
         UHD_ASSERT_THROW(3200e6 <= fVCO_actual && fVCO_actual <= 6400e6);
         const double actual_freq = fVCO_actual / out_D;
         // clang-format off
-        UHD_LOG_TRACE(LOG_ID,
+        UHD_LOG_TRACE(_log_id,
             "Calculating settings for fTARGET=" << (target_freq / 1e6)
                 << " MHz, fOSC=" << (fOSC / 1e6)
                 << " MHz: Target fVCO=" << (fVCO / 1e6)
@@ -375,13 +381,16 @@ private:
     read_fn_t _peek16;
     sleep_fn_t _sleep;
     lmx2572_regs_t _regs = lmx2572_regs_t();
-    bool _sync_mode      = false;
+    const std::string _log_id;
+    bool _sync_mode = false;
 
     /**************************************************************************
      * Private Methods
      *************************************************************************/
-    //! Identify sync category according to Section 8.1.6 of the datasheet. This
-    // function implements the flowchart (Fig. 170).
+    /*! \brief Identify sync category according to Section 8.1.6 of the datasheet.
+     *
+     * This function implements the flowchart (Fig. 170).
+     */
     sync_cat _get_sync_cat(
         const uint8_t M, const double fOSC, const double fOUT, const uint16_t CHDIV)
     {
@@ -442,10 +451,12 @@ private:
         return CAT1A;
     }
 
-    //! Enable/disable register readback mode enabled
-    // SPI MISO is multiplexed to lock detect and register readback. Reading
-    // any register when the mux is set to lock detect will return just the
-    // lock detect signal, so ensure we're in readback mode if reads desired
+    /*! \brief Enable/disable register readback mode enabled.
+     *
+     * SPI MISO is multiplexed to lock detect and register readback. Reading
+     * any register when the mux is set to lock detect will return just the
+     * lock detect signal, so ensure we're in readback mode if reads desired
+     */
     void _enable_register_readback(const bool enable)
     {
         auto desired_state =
@@ -457,10 +468,11 @@ private:
         }
     }
 
-    //! Sets the output divider registers
-    //
-    // Configures both the output divider and the output mux. If the divider is
-    // used, the mux input is set to CHDIV, otherwise, it's set to VCO.
+    /*! \brief Sets the output divider registers.
+     *
+     * Configures both the output divider and the output mux. If the divider is
+     * used, the mux input is set to CHDIV, otherwise, it's set to VCO.
+     */
     uint16_t _set_output_divider(const double freq)
     {
         // clang-format off
@@ -470,20 +482,20 @@ private:
             std::tuple<uint16_t, lmx2572_regs_t::chdiv_t>
             > out_div_map {
             //   freq    outD chdiv
-                {25e6,  {256, lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_256}},
-                {50e6,  {128, lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_128}},
-                {100e6, {64,  lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_64 }},
-                {200e6, {32,  lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_32 }},
-                {400e6, {16,  lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_16 }},
-                {800e6, {8,   lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_8  }},
-                {1.6e9, {4,   lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_4  }},
-                {3.2e9, {2,   lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_2  }},
+                {25e6,  {uint16_t{256}, lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_256}},
+                {50e6,  {uint16_t{128}, lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_128}},
+                {100e6, {uint16_t{64},  lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_64 }},
+                {200e6, {uint16_t{32},  lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_32 }},
+                {400e6, {uint16_t{16},  lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_16 }},
+                {800e6, {uint16_t{8},   lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_8  }},
+                {1.6e9, {uint16_t{4},   lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_4  }},
+                {3.2e9, {uint16_t{2},   lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_2  }},
                 // CHDIV isn't used for out_divider == 1 so use DIVIDE_BY_2
                 // We use +1 as an epsilon value here. Upon entering this function
                 // we already know that that freq <= 6.4e9. We increase the
                 // boundary here so that upper_bound() will not fail on the
                 // corner case freq == 6.4e9.
-                {6.4e9+1, {1,   lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_2  }}
+                {6.4e9+1, {uint16_t{1}, lmx2572_regs_t::chdiv_t::CHDIV_DIVIDE_BY_2  }}
         };
         // clang-format on
 
@@ -523,12 +535,13 @@ private:
         _regs.mash_rst_count_lower = uhd::narrow_cast<uint16_t>(mash_rst_count);
     }
 
-    //! Calculate and set the mult_hi register
-    //
-    // Sets the MULT_HI bit (needs to be high if the multiplier output frequency
-    // is larger than 100 MHz).
-    //
-    //  \param ref_frequency The OSCin signal's frequency.
+    /*! \brief Calculate and set the mult_hi register.
+     *
+     * Sets the MULT_HI bit (needs to be high if the multiplier output frequency
+     * is larger than 100 MHz).
+     *
+     *  \param ref_frequency The OSCin signal's frequency.
+     */
     void _compute_and_set_mult_hi(const double fOSC)
     {
         const double fMULTout =
@@ -549,6 +562,7 @@ private:
                 {30.72e6, 5531},
                 {31.25e6, 5591},
                 {32e6, 5657},
+                {39.0625e6, 6247},
                 {50e6, 7096},
                 {61.44e6, 7841},
                 {62.5e6, 7907},
@@ -670,13 +684,14 @@ private:
             _regs.mult == 1 || _regs.osc_2x == lmx2572_regs_t::osc_2x_t::OSC_2X_DISABLED);
     }
 
-    //! Set the value of VCO_PHASE_SYNC_EN according to our sync category
-    //
-    // Assumption: outa_mux and outb_mux have already been appropriately
-    // programmed for this use case.
-    //
-    // Also calculates the P-value (see set_frequency() for more discussion on
-    // that value).
+    /*! \brief Set the value of VCO_PHASE_SYNC_EN according to our sync category.
+     *
+     * Assumption: outa_mux and outb_mux have already been appropriately
+     * programmed for this use case.
+     *
+     * Also calculates the P-value (see set_frequency() for more discussion on
+     * that value).
+     */
     int _set_phase_sync(const sync_cat cat)
     {
         int P = 1;
@@ -690,25 +705,25 @@ private:
         // datasheet.
         switch (cat) {
             case CAT1A:
-                UHD_LOG_TRACE(LOG_ID, "Sync Category: 1A");
+                UHD_LOG_TRACE(_log_id, "Sync Category: 1A");
                 // Nothing required in this mode, input and output are always
                 // at a deterministic phase relationship.
                 break;
             case CAT1B:
-                UHD_LOG_TRACE(LOG_ID, "Sync Category: 1B");
+                UHD_LOG_TRACE(_log_id, "Sync Category: 1B");
                 // Set VCO_PHASE_SYNC_EN = 1
                 _regs.vco_phase_sync_en = lmx2572_regs_t::vco_phase_sync_en_t::
                     VCO_PHASE_SYNC_EN_PHASE_SYNC_MODE;
                 P = 2;
                 break;
             case CAT2:
-                UHD_LOG_TRACE(LOG_ID, "Sync Category: 2");
+                UHD_LOG_TRACE(_log_id, "Sync Category: 2");
                 // Note: We assume the existence and usage of the SYNC pin here.
                 // This means there are no more steps required (Steps 3-6 are
                 // skipped).
                 break;
             case CAT3:
-                UHD_LOG_TRACE(LOG_ID, "Sync Category: 3");
+                UHD_LOG_TRACE(_log_id, "Sync Category: 3");
                 // In this category, we assume that the SYNC signal will be
                 // applied afterwards, and that timing requirements are met.
                 if (_regs.outa_mux == lmx2572_regs_t::outa_mux_t::OUTA_MUX_CHANNEL_DIVIDER
@@ -720,8 +735,8 @@ private:
                     VCO_PHASE_SYNC_EN_PHASE_SYNC_MODE;
                 break;
             case CAT4:
-                UHD_LOG_TRACE(LOG_ID, "Sync Category: 4");
-                UHD_LOG_WARNING(LOG_ID,
+                UHD_LOG_TRACE(_log_id, "Sync Category: 4");
+                UHD_LOG_WARNING(_log_id,
                     "PLL programming does not allow reliable phase synchronization!");
                 break;
             case NONE:
@@ -734,10 +749,10 @@ private:
     }
 
     //! Compute and set charge pump gain register
-    // TODO: Charge pump settings will eventually come from a
-    // lookup table in the Cal EEPROM for Charge Pump setting vs. F_CORE VCO_.
     void _compute_and_set_charge_pump_gain(const double fVCO_actual, const double N_real)
     {
+        // TODO: Charge pump settings will eventually come from a
+        // lookup table in the Cal EEPROM for Charge Pump setting vs. F_CORE VCO_.
         // clang-format off
         // Table 135 (VCO Gain)
         const std::map<
@@ -745,12 +760,12 @@ private:
             std::tuple<double, double, uint8_t, uint8_t, uint8_t>
             > vco_gain_map {
             //   fmax     fmin    fmax    vco kmin kmax
-                {3.65e9, {3.2e9,  3.65e9, 1,  32,  47}},
-                {4.2e9,  {3.65e9, 4.2e9,  2,  35,  54}},
-                {4.65e9, {4.2e9,  4.65e9, 3,  47,  64}},
-                {5.2e9,  {4.65e9, 5.2e9,  4,  50,  73}},
-                {5.75e9, {5.2e9,  5.75e9, 5,  61,  82}},
-                {6.4e9,  {5.75e9, 6.4e9,  6,  57,  79}}
+                {3.65e9, {3.2e9,  3.65e9, uint8_t{1}, uint8_t{32}, uint8_t{47}}},
+                {4.2e9,  {3.65e9, 4.2e9,  uint8_t{2}, uint8_t{35}, uint8_t{54}}},
+                {4.65e9, {4.2e9,  4.65e9, uint8_t{3}, uint8_t{47}, uint8_t{64}}},
+                {5.2e9,  {4.65e9, 5.2e9,  uint8_t{4}, uint8_t{50}, uint8_t{73}}},
+                {5.75e9, {5.2e9,  5.75e9, uint8_t{5}, uint8_t{61}, uint8_t{82}}},
+                {6.4e9,  {5.75e9, 6.4e9,  uint8_t{6}, uint8_t{57}, uint8_t{79}}}
             };
         // clang-format on
         double fmin, fmax;
@@ -770,27 +785,29 @@ private:
         // Table 2 (Charge Pump Gain)
         const std::map<double, uint8_t> cpg_map = {
         //   gain  cpg
-            {   0,  0},
-            { 625,  1},
-            {1250,  2},
-            {1875,  3},
-            {2500,  4},
-            {3125,  5},
-            {3750,  6},
-            {4375,  7},
-            {5000, 12},
-            {5625, 13},
-            {6250, 14},
-            {6875, 15}
+            {   0.0, uint8_t{0}},
+            { 625.0, uint8_t{1}},
+            {1250.0, uint8_t{2}},
+            {1875.0, uint8_t{3}},
+            {2500.0, uint8_t{4}},
+            {3125.0, uint8_t{5}},
+            {3750.0, uint8_t{6}},
+            {4375.0, uint8_t{7}},
+            {5000.0, uint8_t{12}},
+            {5625.0, uint8_t{13}},
+            {6250.0, uint8_t{14}},
+            {6875.0, uint8_t{15}}
         };
         // clang-format on
         const uint8_t cpg = uhd::math::at_nearest(cpg_map, icp);
         _regs.cpg         = cpg;
     }
 
-    //! Compute and set VCO calibration values
-    // This method implements VCO partial assist calibration
-    // See datasheet (Section 8.1.4.1)
+    /*! \brief Compute and set VCO calibration values.
+     *
+     * This method implements VCO partial assist calibration
+     * See datasheet (Section 8.1.4.1)
+     */
     void _compute_and_set_vco_cal(const double fVCO_actual)
     {
         // clang-format off
@@ -799,13 +816,13 @@ private:
             double,
             std::tuple<double, double, uint8_t, uint8_t, uint8_t, uint16_t, uint16_t>
             > vco_partial_assist_map{
-            //   fmax     fmin    fmax    vco Cmin Cmax Amin Amax
-                {3.65e9, {3.2e9,  3.65e9, 1,  131, 19,  138, 137}},
-                {4.2e9,  {3.65e9, 4.2e9,  2,  143, 25,  162, 142}},
-                {4.65e9, {4.2e9,  4.65e9, 3,  135, 34,  126, 114}},
-                {5.2e9,  {4.65e9, 5.2e9,  4,  136, 25,  195, 172}},
-                {5.75e9, {5.2e9,  5.75e9, 5,  133, 20,  190, 163}},
-                {6.4e9,  {5.75e9, 6.4e9,  6,  151, 27,  256, 204}}
+            //   fmax     fmin    fmax    vco         Cmin          Cmax         Amin           Amax
+                {3.65e9, {3.2e9,  3.65e9, uint8_t{1}, uint8_t{131}, uint8_t{19}, uint16_t{138}, uint16_t{137}}},
+                {4.2e9,  {3.65e9, 4.2e9,  uint8_t{2}, uint8_t{143}, uint8_t{25}, uint16_t{162}, uint16_t{142}}},
+                {4.65e9, {4.2e9,  4.65e9, uint8_t{3}, uint8_t{135}, uint8_t{34}, uint16_t{126}, uint16_t{114}}},
+                {5.2e9,  {4.65e9, 5.2e9,  uint8_t{4}, uint8_t{136}, uint8_t{25}, uint16_t{195}, uint16_t{172}}},
+                {5.75e9, {5.2e9,  5.75e9, uint8_t{5}, uint8_t{133}, uint8_t{20}, uint16_t{190}, uint16_t{163}}},
+                {6.4e9,  {5.75e9, 6.4e9,  uint8_t{6}, uint8_t{151}, uint8_t{27}, uint16_t{256}, uint16_t{204}}}
             };
         // clang-format on
         double fmin, fmax;
@@ -815,20 +832,20 @@ private:
         UHD_ASSERT_THROW(vco_cal_it != vco_partial_assist_map.end());
         std::tie(fmin, fmax, VCO_CORE, Cmin, Cmax, Amin, Amax) = vco_cal_it->second;
 
-        uint16_t VCO_CAPCTRL_STRT =
-            std::round(Cmin - (fVCO_actual - fmin) * (Cmin - Cmax) / (fmax - fmin));
+        uint16_t VCO_CAPCTRL_STRT = uhd::narrow_cast<uint16_t>(
+            std::lround(Cmin - (fVCO_actual - fmin) * (Cmin - Cmax) / (fmax - fmin)));
         // From R78 register field description (Table 86)
         const uint16_t VCO_CAPCTRL_STRT_MAX = 183;
         VCO_CAPCTRL_STRT = std::min(VCO_CAPCTRL_STRT_MAX, VCO_CAPCTRL_STRT);
 
-        uint16_t VCO_DACISET_STRT =
-            std::round(Amin - ((fVCO_actual - fmin) * (Amin - Amax) / (fmax - fmin)));
+        uint16_t VCO_DACISET_STRT = uhd::narrow_cast<uint16_t>(
+            std::lround(Amin - ((fVCO_actual - fmin) * (Amin - Amax) / (fmax - fmin))));
         // From R17 register field description (Table 25), 9-bit register
         const uint16_t VCO_DACISET_STRT_MAX = 511; // 0x1FF
         VCO_DACISET_STRT = std::min(VCO_DACISET_STRT, VCO_DACISET_STRT_MAX);
 
         _regs.vco_sel          = VCO_CORE;
-        _regs.vco_capctrl_strt = VCO_CAPCTRL_STRT;
+        _regs.vco_capctrl_strt = uhd::narrow_cast<uint8_t>(VCO_CAPCTRL_STRT);
         _regs.vco_daciset_strt = VCO_DACISET_STRT;
     }
 
@@ -837,7 +854,7 @@ private:
         UHD_ASSERT_THROW((n & 0x7FFFF) == n);
         // The regs object masks internally, this 0x7 is just for the sake of
         // reading
-        _regs.pll_n_upper_3_bits  = uhd::narrow_cast<uint16_t>((n >> 16) & 0x7);
+        _regs.pll_n_upper_3_bits  = uhd::narrow_cast<uint8_t>((n >> 16) & 0x7);
         _regs.pll_n_lower_16_bits = uhd::narrow_cast<uint16_t>(n);
     }
 
@@ -981,8 +998,9 @@ private:
 
 lmx2572_iface::sptr lmx2572_iface::make(lmx2572_iface::write_fn_t&& poke_fn,
     lmx2572_iface::read_fn_t&& peek_fn,
-    lmx2572_iface::sleep_fn_t&& sleep_fn)
+    lmx2572_iface::sleep_fn_t&& sleep_fn,
+    const std::string& log_id)
 {
     return std::make_shared<lmx2572_impl>(
-        std::move(poke_fn), std::move(peek_fn), std::move(sleep_fn));
+        std::move(poke_fn), std::move(peek_fn), std::move(sleep_fn), log_id);
 }

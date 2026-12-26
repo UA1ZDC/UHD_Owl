@@ -13,15 +13,11 @@
 #include <uhd/rfnoc/mock_nodes.hpp>
 #include <uhd/rfnoc/node_accessor.hpp>
 #include <uhd/rfnoc/replay_block_control.hpp>
-#include <uhdlib/utils/narrow.hpp>
 #include <boost/test/unit_test.hpp>
 #include <iostream>
 
 using namespace uhd::rfnoc;
 using namespace uhd::rfnoc::test;
-
-// Redeclare this here, since it's only defined outside of UHD_API
-noc_block_base::make_args_t::~make_args_t() = default;
 
 static const size_t CMD_Q_MAX = 32;
 
@@ -40,8 +36,9 @@ public:
     replay_mock_reg_iface_t(size_t mem_addr_size, size_t word_size, size_t num_channels)
     {
         for (size_t chan = 0; chan < num_channels; chan++) {
-            const uint32_t base       = chan * replay_block_control::REPLAY_BLOCK_OFFSET;
-            const uint32_t reg_compat = base + replay_block_control::REG_COMPAT_ADDR;
+            const uint32_t base =
+                static_cast<uint32_t>(chan * replay_block_control::REPLAY_BLOCK_OFFSET);
+            const uint32_t reg_compat   = base + replay_block_control::REG_COMPAT_ADDR;
             const uint32_t reg_mem_size = base + replay_block_control::REG_MEM_SIZE_ADDR;
             const uint32_t reg_rec_fullness =
                 base + replay_block_control::REG_REC_FULLNESS_LO_ADDR;
@@ -53,7 +50,8 @@ public:
                 base + replay_block_control::REG_PLAY_CMD_FIFO_SPACE_ADDR;
             read_memory[reg_compat]            = (replay_block_control::MINOR_COMPAT
                                        | (replay_block_control::MAJOR_COMPAT << 16));
-            read_memory[reg_mem_size]          = (mem_addr_size | (word_size << 16));
+            read_memory[reg_mem_size]          = (static_cast<uint32_t>(mem_addr_size)
+                                         | (static_cast<uint32_t>(word_size) << 16));
             read_memory[reg_rec_fullness]      = 0x0010;
             read_memory[reg_rec_fullness + 4]  = 0x0000;
             read_memory[reg_rec_position]      = 0xBEEF;
@@ -114,7 +112,8 @@ struct replay_block_fixture
 
 inline uint32_t get_addr(uint32_t offset, size_t chan)
 {
-    return offset + chan * replay_block_control::REPLAY_BLOCK_OFFSET;
+    return offset
+           + static_cast<uint32_t>(chan * replay_block_control::REPLAY_BLOCK_OFFSET);
 }
 
 /*
@@ -164,10 +163,13 @@ BOOST_FIXTURE_TEST_CASE(replay_test_construction, replay_block_fixture)
             (max_buffer_size >> 32) & 0xFFFFFFFF);
         BOOST_CHECK_EQUAL(reg_iface->write_memory[reg_play_base_addr], 0);
         BOOST_CHECK_EQUAL(reg_iface->write_memory[reg_play_base_addr + 4], 0);
-        const uint32_t max_payload_size = DEFAULT_MTU - test_replay->get_chdr_hdr_len();
+        const uint32_t max_payload_size =
+            static_cast<uint32_t>(DEFAULT_MTU - test_replay->get_chdr_hdr_len());
         BOOST_CHECK_EQUAL(reg_iface->write_memory[reg_words_per_pkt],
-            (max_payload_size - (max_payload_size % DEFAULT_MULT)) / word_size);
-        BOOST_CHECK_EQUAL(reg_iface->write_memory[reg_play_item_size], default_item_size);
+            (max_payload_size - (max_payload_size % static_cast<uint32_t>(DEFAULT_MULT)))
+                / static_cast<uint32_t>(word_size));
+        BOOST_CHECK_EQUAL(reg_iface->write_memory[reg_play_item_size],
+            static_cast<uint32_t>(default_item_size));
     }
 }
 
@@ -384,14 +386,17 @@ BOOST_FIXTURE_TEST_CASE(replay_test_packet_size, replay_block_fixture)
 {
     for (size_t port = 0; port < num_output_ports; port++) {
         // Test the defaults
-        const uint32_t item_size = test_replay->get_play_item_size(port);
-        const uint32_t max_payload_size =
-            test_replay->get_max_payload_size({res_source_info::OUTPUT_EDGE, port});
+        const uint32_t item_size =
+            static_cast<uint32_t>(test_replay->get_play_item_size(port));
+        const uint32_t max_payload_size = static_cast<uint32_t>(
+            test_replay->get_max_payload_size({res_source_info::OUTPUT_EDGE, port}));
         const uint32_t expected_ipp =
-            (max_payload_size - (max_payload_size % DEFAULT_MULT)) / item_size;
+            (max_payload_size - (max_payload_size % static_cast<uint32_t>(DEFAULT_MULT)))
+            / item_size;
         BOOST_CHECK_EQUAL(test_replay->get_max_items_per_packet(port), expected_ipp);
         const uint32_t default_packet_size =
-            expected_ipp * item_size + test_replay->get_chdr_hdr_len();
+            expected_ipp * item_size
+            + static_cast<uint32_t>(test_replay->get_chdr_hdr_len());
         BOOST_CHECK_EQUAL(test_replay->get_max_packet_size(port), default_packet_size);
     }
 
@@ -400,11 +405,13 @@ BOOST_FIXTURE_TEST_CASE(replay_test_packet_size, replay_block_fixture)
         test_replay->set_max_items_per_packet(ipp, port);
         BOOST_CHECK_EQUAL(test_replay->get_max_items_per_packet(port), ipp);
 
-        const uint32_t item_size   = test_replay->get_play_item_size(port);
-        const uint32_t packet_size = ipp * item_size + test_replay->get_chdr_hdr_len();
+        const uint32_t item_size =
+            static_cast<uint32_t>(test_replay->get_play_item_size(port));
+        const uint32_t packet_size =
+            ipp * item_size + static_cast<uint32_t>(test_replay->get_chdr_hdr_len());
         BOOST_CHECK_EQUAL(test_replay->get_max_packet_size(port), packet_size);
 
-        const uint32_t wpp = ipp * item_size / word_size;
+        const uint32_t wpp = ipp * item_size / static_cast<uint32_t>(word_size);
         const uint32_t reg_words_per_pkt =
             get_addr(replay_block_control::REG_PLAY_WORDS_PER_PKT_ADDR, port);
         BOOST_CHECK_EQUAL(reg_iface->write_memory[reg_words_per_pkt], wpp);
@@ -874,9 +881,11 @@ BOOST_FIXTURE_TEST_CASE(replay_test_graph_loop, replay_block_fixture)
         get_mock_block(noc_id, num_chans, num_chans, uhd::device_addr_t(""));
     auto& ddc_reg_iface = block_container.reg_iface;
     ddc_reg_iface->read_memory[ddc_block_control::RB_COMPAT_NUM] =
-        (ddc_block_control::MAJOR_COMPAT << 16) | ddc_block_control::MINOR_COMPAT;
-    ddc_reg_iface->read_memory[ddc_block_control::RB_NUM_HB]        = num_hb;
-    ddc_reg_iface->read_memory[ddc_block_control::RB_CIC_MAX_DECIM] = max_cic;
+        uint32_t(ddc_block_control::REG_ADDRS_V0.major_compat) << 16
+        | ddc_block_control::REG_ADDRS_V0.minor_compat;
+    ddc_reg_iface->read_memory[ddc_block_control::REG_ADDRS_V0.rb_num_hb] = num_hb;
+    ddc_reg_iface->read_memory[ddc_block_control::REG_ADDRS_V0.rb_cic_max_decim] =
+        max_cic;
     auto test_ddc = block_container.get_block<ddc_block_control>();
 
     node_accessor.init_props(test_ddc.get());

@@ -21,7 +21,10 @@ You can use these examples as templates for your own applications, as diagnostic
 The UHD example programs are installed in the `examples` directory within the UHD installation.
 
 - **Linux:**
-  - The default installation path is `/usr/lib/uhd/examples` (or `/usr/libexec/uhd/examples`).
+  - The default installation path is:
+    - Ubuntu/Debian packages: `/usr/libexec/uhd/examples`
+    - Fedora/Red Hat packages: `/usr/lib64/uhd/examples`
+    - Built from source: `/usr/local/lib/uhd/examples`
 - **Windows:**
   - The default installation path is `C:\Program Files\UHD\lib\uhd\examples`.
 
@@ -232,6 +235,13 @@ Refer to the tables below for a summary of the available UHD C++ and Python exam
     <td>n/a</td>
     <td>RFNoC</td>
     <td>Demonstrates use of the RFNoC Null Source/Sink block to generate and stream test data to the host.</td>
+  </tr>
+  <tr>
+    <td>[rfnoc_nullsource_ce_tx[.cpp]](https://github.com/EttusResearch/uhd/tree/master/host/examples//rfnoc_nullsource_ce_tx.cpp)</td>
+    <td>No</td>
+    <td>n/a</td>
+    <td>RFNoC</td>
+    <td>Demonstrates use of the RFNoC Null Source/Sink block as a sink for test data streamed from the host.</td>
   </tr>
   <tr style="background-color:#f5f5f5;">
     <td colspan="5" align="center"><b>Utilities</b></td>

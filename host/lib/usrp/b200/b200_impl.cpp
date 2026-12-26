@@ -16,20 +16,21 @@
 #include <uhd/usrp/dboard_eeprom.hpp>
 #include <uhd/utils/algorithm.hpp>
 #include <uhd/utils/cast.hpp>
+#include <uhd/utils/compat_check.hpp>
 #include <uhd/utils/log.hpp>
 #include <uhd/utils/paths.hpp>
 #include <uhd/utils/safe_call.hpp>
 #include <uhd/utils/static.hpp>
-#include <boost/filesystem.hpp>
+#include <uhdlib/utils/device_filter.hpp>
 #include <boost/format.hpp>
 #include <boost/functional/hash.hpp>
-#include <boost/lexical_cast.hpp>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
 #include <functional>
 #include <memory>
+
 
 using namespace uhd;
 using namespace uhd::usrp;
@@ -137,9 +138,11 @@ std::string check_option_valid(const std::string& name,
 /***********************************************************************
  * Discovery
  **********************************************************************/
-//! Look up the type of B-Series device we're currently running.
-//  Throws a uhd::runtime_error if the USB PID and the product ID stored
-//  in the MB EEPROM are invalid,
+/*! \brief Look up the type of B-Series device we're currently running.
+ *
+ *  Throws a uhd::runtime_error if the USB PID and the product ID stored
+ *  in the MB EEPROM are invalid.
+ */
 b200_product_t get_b200_product(
     const usb_device_handle::sptr& handle, const mboard_eeprom_t& mb_eeprom)
 {
@@ -152,7 +155,7 @@ b200_product_t get_b200_product(
     if (mb_eeprom["product"].empty()) {
         throw uhd::runtime_error("B200: Missing product ID on EEPROM.");
     }
-    product_id = boost::lexical_cast<uint16_t>(mb_eeprom["product"]);
+    product_id = uhd::cast::from_str<uint16_t>(mb_eeprom["product"]);
     if (not B2XX_PRODUCT_ID.has_key(product_id)) {
         throw uhd::runtime_error(
             str(boost::format("B200 unknown product code: 0x%04x") % product_id));
@@ -253,6 +256,9 @@ static device_addrs_t b200_find(const device_addr_t& hint)
             new_addr["type"]   = "b200";
             new_addr["name"]   = mb_eeprom["name"];
             new_addr["serial"] = handle->get_serial();
+
+            const uhd::compat_num16 compat_num{iface->get_compat_num()};
+            new_addr["fw_version"] = compat_num.to_string();
             try {
                 // Turn the 16-Bit product ID into a string representation
                 new_addr["product"] = B2XX_STR_NAMES[get_b200_product(handle, mb_eeprom)];
@@ -264,7 +270,7 @@ static device_addrs_t b200_find(const device_addr_t& hint)
         }
     }
 
-    return b200_addrs;
+    return device_filter::filter_device_addrs(b200_addrs, hint);
 }
 
 /***********************************************************************
@@ -311,6 +317,16 @@ b200_impl::b200_impl(
     , _time_set_with_pps(false)
     , _tick_rate(0.0) // Forces a clock initialization at startup
 {
+    const std::string rf_profile = device_addr.get("rf_profile", "default");
+    if (rf_profile != "default" and rf_profile != "max_isolation"
+        and rf_profile != "fast_tx") {
+        UHD_LOG_WARNING(
+            "B200", "Invalid rf_profile '" << rf_profile << "'; using max_isolation.");
+    } else if (rf_profile == "fast_tx") {
+        _atr_states_side1 = ATR_STATES_FAST_TX_SIDE1;
+        _atr_states_side2 = ATR_STATES_FAST_TX_SIDE2;
+    }
+
     _tree                 = property_tree::make();
     _type                 = device::USRP;
     const fs_path mb_path = "/mboards/0";
@@ -426,7 +442,7 @@ b200_impl::b200_impl(
         product_name = "B200?";
     }
     if (not mb_eeprom["revision"].empty()) {
-        _revision = boost::lexical_cast<size_t>(mb_eeprom["revision"]);
+        _revision = uhd::cast::from_str<size_t>(mb_eeprom["revision"]);
     }
 
     UHD_LOGGER_INFO("B200") << "Detected Device: " << B2XX_STR_NAMES[_product];
@@ -1402,48 +1418,32 @@ void b200_impl::update_gpio_state(void)
 
 void b200_impl::update_atrs(void)
 {
-    if (_radio_perifs.size() > _fe1 and _radio_perifs[_fe1].atr) {
-        radio_perifs_t& perif = _radio_perifs[_fe1];
-        const bool enb_rx     = bool(perif.rx_streamer.lock());
-        const bool enb_tx     = bool(perif.tx_streamer.lock());
-        const bool is_rx2     = perif.ant_rx2;
-        const uint32_t rxonly = (enb_rx) ? ((is_rx2) ? STATE_RX1_RX2 : STATE_RX1_TXRX)
-                                         : STATE_RX1_OFF;
-        const uint32_t txonly = (enb_tx) ? (STATE_TX1_TXRX) : STATE_RX1_OFF;
-        uint32_t fd           = STATE_RX1_OFF;
-        if (enb_rx and enb_tx)
-            fd = STATE_FDX1_TXRX;
-        if (enb_rx and not enb_tx)
-            fd = rxonly;
-        if (not enb_rx and enb_tx)
-            fd = txonly;
-        gpio_atr_3000::sptr atr = perif.atr;
-        atr->set_atr_reg(ATR_REG_IDLE, STATE_RX1_OFF);
-        atr->set_atr_reg(ATR_REG_RX_ONLY, rxonly);
-        atr->set_atr_reg(ATR_REG_TX_ONLY, txonly);
-        atr->set_atr_reg(ATR_REG_FULL_DUPLEX, fd);
-    }
-    if (_radio_perifs.size() > _fe2 and _radio_perifs[_fe2].atr) {
-        radio_perifs_t& perif = _radio_perifs[_fe2];
-        const bool enb_rx     = bool(perif.rx_streamer.lock());
-        const bool enb_tx     = bool(perif.tx_streamer.lock());
-        const bool is_rx2     = perif.ant_rx2;
-        const uint32_t rxonly = (enb_rx) ? ((is_rx2) ? STATE_RX2_RX2 : STATE_RX2_TXRX)
-                                         : STATE_RX2_OFF;
-        const uint32_t txonly = (enb_tx) ? (STATE_TX2_TXRX) : STATE_RX2_OFF;
-        uint32_t fd           = STATE_RX2_OFF;
-        if (enb_rx and enb_tx)
-            fd = STATE_FDX2_TXRX;
-        if (enb_rx and not enb_tx)
-            fd = rxonly;
-        if (not enb_rx and enb_tx)
-            fd = txonly;
-        gpio_atr_3000::sptr atr = perif.atr;
-        atr->set_atr_reg(ATR_REG_IDLE, STATE_RX2_OFF);
-        atr->set_atr_reg(ATR_REG_RX_ONLY, rxonly);
-        atr->set_atr_reg(ATR_REG_TX_ONLY, txonly);
-        atr->set_atr_reg(ATR_REG_FULL_DUPLEX, fd);
-    }
+    const auto update_atr = [this](const size_t fe, const rf_switch_state_t& states) {
+        if (_radio_perifs.size() > fe and _radio_perifs[fe].atr) {
+            radio_perifs_t& perif = _radio_perifs[fe];
+            const bool enb_rx     = bool(perif.rx_streamer.lock());
+            const bool enb_tx     = bool(perif.tx_streamer.lock());
+            const bool is_rx2     = perif.ant_rx2;
+            const uint32_t rxonly = enb_rx ? (is_rx2 ? states.rx2 : states.txrx)
+                                           : states.off;
+            const uint32_t txonly = enb_tx ? states.tx : states.off;
+            uint32_t fd           = states.off;
+            if (enb_rx and enb_tx)
+                fd = states.fdx;
+            if (enb_rx and not enb_tx)
+                fd = rxonly;
+            if (not enb_rx and enb_tx)
+                fd = txonly;
+            gpio_atr_3000::sptr atr = perif.atr;
+            atr->set_atr_reg(ATR_REG_IDLE, states.off);
+            atr->set_atr_reg(ATR_REG_RX_ONLY, rxonly);
+            atr->set_atr_reg(ATR_REG_TX_ONLY, txonly);
+            atr->set_atr_reg(ATR_REG_FULL_DUPLEX, fd);
+        }
+    };
+
+    update_atr(_fe1, _atr_states_side1);
+    update_atr(_fe2, _atr_states_side2);
 }
 
 void b200_impl::update_antenna_sel(const size_t which, const std::string& ant)

@@ -1,14 +1,17 @@
 import os
-import psutil
 import re
 import shlex
 import subprocess
 import time
+from collections import namedtuple
+from pathlib import Path
 
 import parse_benchmark_rate
+import psutil
 import pytest
 import run_benchmark_rate
 import util_test_length
+from gather_sys_info import gather_sys_info, save_sys_info_xml
 
 from collections import namedtuple
 
@@ -18,6 +21,7 @@ dut_type_list = [
     "N320",
     "B206",
     "B210",
+    "B310",
     "E320",
     "X310",
     "X310_TwinRx",
@@ -34,6 +38,31 @@ test_length_list = [
 
 def pytest_sessionstart(session):
     print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Starting pytest session")
+
+
+@pytest.fixture(scope="module")
+def gather_system_info_at_start(pytestconfig):
+    """Gather host system info before the streaming tests start."""
+    try:
+        test_results_dir = os.environ.get("COMMON_TESTRESULTSDIRECTORY")
+        if test_results_dir:
+            output_dir = Path(test_results_dir)
+        else:
+            output_dir = Path(pytestconfig.rootpath) / "test_artifacts"
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        info = gather_sys_info()
+
+        output_file = output_dir / "host-system-info-start.xml"
+        save_sys_info_xml(info, output_file)
+
+        print(f"\n{'='*60}")
+        print(f"Host system info saved to: {output_file}")
+        print(f"Boot time: {info.get('boot_time')}")
+        print("Use boot_time to identify host reboots")
+        print(f"{'='*60}\n")
+    except Exception as error:
+        print(f"Warning: Could not gather host system info: {error}")
 
 
 @pytest.fixture(scope="function")
@@ -60,9 +89,7 @@ def run_remote_rx():
         pkt_capture_proc = subprocess.Popen(
             pkt_capture_proc_params, stdout=subprocess.PIPE, stderr=subprocess.PIPE
         )
-        proc = subprocess.run(
-            proc_params, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-        )
+        proc = subprocess.run(proc_params, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         # Send stop signal (CTRL + C) after remote streaming process has ended
         poll = pkt_capture_proc.poll()
         if poll is None:
@@ -96,9 +123,7 @@ def run_remote_rx():
 
         # Note: Status messages of tcpdump are written to stderr
         pkt_capture_err_print = pkt_capture_proc.stderr.read().decode("ASCII")
-        match = re.search(
-            f"tcpdump: listening on {host_interface}", pkt_capture_err_print
-        )
+        match = re.search(f"tcpdump: listening on {host_interface}", pkt_capture_err_print)
         if match is None:
             if stop_on_error:
                 msg = "Exception occurred while running tcpdump\n"
@@ -250,9 +275,7 @@ def iterate_benchmark(run_benchmark, threshold, collect_system_info):
     def _iterate_benchmark(path, iterations, extraruns, benchmark_rate_params):
         # extract the parameter "use_dpdk" from the benchmark_rate_params for later evaluation
         args_dict = dict(
-            pair.split("=")
-            for pair in benchmark_rate_params["args"].split(",")
-            if "=" in pair
+            pair.split("=") for pair in benchmark_rate_params["args"].split(",") if "=" in pair
         )
         use_dpdk = args_dict.get("use_dpdk", 0) == 1
         for key, val in benchmark_rate_params.items():
@@ -269,10 +292,7 @@ def iterate_benchmark(run_benchmark, threshold, collect_system_info):
             single_pass = (
                 result.dropped_samps <= threshold["single_run"].dropped_samps
                 and result.overruns <= threshold["single_run"].overruns
-                and (
-                    result.underruns <= threshold["single_run"].underruns
-                    or not use_dpdk
-                )
+                and (result.underruns <= threshold["single_run"].underruns or not use_dpdk)
                 and result.late_commands <= threshold["single_run"].late_commands
                 and result.rx_timeouts <= threshold["single_run"].rx_timeouts
                 and result.rx_seq_errs <= threshold["single_run"].rx_seq_errs
@@ -322,9 +342,7 @@ def collect_system_info(request):
             args_dict = {f"args_{k}": v for k, v in args_dict.items()}
             test_results_dict.update(args_dict)
             # Replace commata with plus sign for csv output
-            params = {
-                k: v.replace(",", "+") for k, v in params.items() if isinstance(v, str)
-            }
+            params = {k: v.replace(",", "+") for k, v in params.items() if isinstance(v, str)}
             test_results_dict.update(params)
 
         # Add system information to the dictionary
@@ -334,9 +352,7 @@ def collect_system_info(request):
             if os.path.exists(state_info_path) and os.path.isfile(state_info_path):
                 try:
                     module_name = os.path.splitext(os.path.basename(state_info_path))[0]
-                    spec = importlib.util.spec_from_file_location(
-                        module_name, state_info_path
-                    )
+                    spec = importlib.util.spec_from_file_location(module_name, state_info_path)
                     state_info_module = importlib.util.module_from_spec(spec)
                     spec.loader.exec_module(state_info_module)
                 except Exception as e:
@@ -411,6 +427,7 @@ def pytest_addoption(parser):
         "--second_addr", type=str, nargs="?", help="address of second 10 GbE interface"
     )
     parser.addoption("--name", type=str, nargs="?", help="name of B2xx device")
+    parser.addoption("--resource", type=str, nargs="?", help="PCIe resource of B310 device")
     parser.addoption(
         "--mgmt_addr",
         type=str,

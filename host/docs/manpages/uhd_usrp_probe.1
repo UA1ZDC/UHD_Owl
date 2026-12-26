@@ -11,6 +11,8 @@ Users will be able to use the UHD driver standalone or with 3rd party applicatio
 .LP
 Details include unit names, revision numbers, and available sensors on all attached
 USRP motherboards and daughterboards.
+For RFNoC devices, discoverable features are also listed for each motherboard
+and each radio block.
 .SH SYNOPSIS
 .B  uhd_usrp_probe [OPTIONS]
 .SH OPTIONS
@@ -76,7 +78,8 @@ addr=192.168.10.2
 .SS Identifying by name
 
 Users have the option of giving their USRP devices short names using the usrp_burn_mb_eeprom utility
-in lib/uhd/utils. Devices that have been given a name can be identified as follows:
+in <install-path>/lib/uhd/utils (or <install-path>/libexec/uhd/utils, depending on the installation).
+Devices that have been given a name can be identified as follows:
 
 name=foo
 

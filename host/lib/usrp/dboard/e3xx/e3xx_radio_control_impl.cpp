@@ -12,6 +12,7 @@
 #include <uhd/utils/algorithm.hpp>
 #include <uhd/utils/log.hpp>
 #include <uhd/utils/math.hpp>
+#include <uhdlib/utils/narrow.hpp>
 #include <boost/algorithm/string.hpp>
 #include <boost/format.hpp>
 #include <algorithm>
@@ -130,7 +131,7 @@ bool e3xx_radio_control_impl::check_topology(const std::vector<size_t>& connecte
 void e3xx_radio_control_impl::set_streaming_mode(
     const bool tx1, const bool tx2, const bool rx1, const bool rx2)
 {
-    RFNOC_LOG_TRACE("Setting streaming mode...")
+    RFNOC_LOG_TRACE("Setting streaming mode...");
     const size_t num_rx = rx1 + rx2;
     const size_t num_tx = tx1 + tx2;
 
@@ -165,7 +166,7 @@ void e3xx_radio_control_impl::set_channel_mode(const std::string& channel_mode)
     // MIMO for 2R2T mode for 2 channels
     // SISO_TX1 for 1R1T mode for 1 channel - TX1
     // SISO_TX0 for 1R1T mode for 1 channel - TX0
-    _rpcc->request_with_token<void>("set_channel_mode", channel_mode);
+    _rpcc->set_channel_mode(channel_mode);
 }
 
 double e3xx_radio_control_impl::set_rate(const double rate)
@@ -429,8 +430,8 @@ std::vector<std::string> e3xx_radio_control_impl::get_rx_sensor_names(const size
 uhd::sensor_value_t e3xx_radio_control_impl::get_rx_sensor(
     const std::string& sensor_name, const size_t chan)
 {
-    return sensor_value_t(_rpcc->request_with_token<sensor_value_t::sensor_map_t>(
-        _rpc_prefix + "get_sensor", "RX", sensor_name, chan));
+    return sensor_value_t(
+        db_rpc().get_sensor("RX", sensor_name, uhd::narrow_cast<uint32_t>(chan)));
 }
 
 std::vector<std::string> e3xx_radio_control_impl::get_tx_sensor_names(const size_t) const
@@ -441,8 +442,8 @@ std::vector<std::string> e3xx_radio_control_impl::get_tx_sensor_names(const size
 uhd::sensor_value_t e3xx_radio_control_impl::get_tx_sensor(
     const std::string& sensor_name, const size_t chan)
 {
-    return sensor_value_t(_rpcc->request_with_token<sensor_value_t::sensor_map_t>(
-        _rpc_prefix + "get_sensor", "TX", sensor_name, chan));
+    return sensor_value_t(
+        db_rpc().get_sensor("TX", sensor_name, uhd::narrow_cast<uint32_t>(chan)));
 }
 
 /*  loopback_self_test checks the integrity of the FPGA->AD936x->FPGA sample interface.
@@ -477,55 +478,55 @@ void e3xx_radio_control_impl::loopback_self_test(const size_t chan)
     // Sleeping 1ms is far more than enough.
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
 
-    bool test_fail = true;
-    while (test_fail) {
-        size_t tries = 0;
+    bool test_pass = false;
+    size_t tries   = 0;
+    for (tries = 0; !test_pass && tries <= retries; ++tries) {
+        test_pass = true;
+
+        // For retries, change some HW settings to attempt recovery.
+        if (tries > 0) {
+            // TODO: Investigate why loopback test sometimes fails
+            // Upon failure, setting the streaming mode again makes
+            // it work for some reason.
+            RFNOC_LOG_WARNING("loopback_self_test: retry " << tries << "/" << retries);
+            this->set_streaming_mode(true, true, true, true);
+        }
+
+        // Transmit a number of words in loopback mode to test the data path
+        bool word_mismatch = false;
         for (size_t i = 0; i < loopback_count; i++) {
             // Create test word
             boost::hash_combine(hash, i);
             const uint32_t word32 = uint32_t(hash) & 0xfff0fff0;
             // Write test word to codec_idle idle register (on TX side)
-            regs().poke32(regmap::RADIO_BASE_ADDR + chan * regmap::REG_CHAN_OFFSET
-                              + regmap::REG_TX_IDLE_VALUE,
+            regs().poke32(uhd::narrow_cast<uint32_t>(regmap::RADIO_BASE_ADDR
+                                                     + chan * regmap::REG_CHAN_OFFSET
+                                                     + regmap::REG_TX_IDLE_VALUE),
                 word32);
 
             // Read back values - TX is lower 32-bits and RX is upper 32-bits
-            const uint32_t rb_tx =
-                regs().peek32(regmap::RADIO_BASE_ADDR + chan * regmap::REG_CHAN_OFFSET
-                              + regmap::REG_TX_IDLE_VALUE);
-            const uint32_t rb_rx =
-                regs().peek32(regmap::RADIO_BASE_ADDR + chan * regmap::REG_CHAN_OFFSET
-                              + regmap::REG_RX_DATA);
+            const uint32_t rb_tx = regs().peek32(uhd::narrow_cast<uint32_t>(
+                regmap::RADIO_BASE_ADDR + chan * regmap::REG_CHAN_OFFSET
+                + regmap::REG_TX_IDLE_VALUE));
+            const uint32_t rb_rx = regs().peek32(uhd::narrow_cast<uint32_t>(
+                regmap::RADIO_BASE_ADDR + chan * regmap::REG_CHAN_OFFSET
+                + regmap::REG_RX_DATA));
 
             // Compare TX and RX values to test word
-            test_fail = word32 != rb_tx or word32 != rb_rx;
-            if (test_fail) {
-                RFNOC_LOG_DEBUG(
-                    "CODEC loopback test failure: "
-                    << boost::format("Expected: 0x%08X Received (TX/RX): 0x%08X/0x%08X")
-                           % word32 % rb_tx % rb_rx);
-                if (tries < retries) {
-                    // TODO: Investigate why loopback test sometimes fails
-                    // Upon failure, setting the streaming mode again makes
-                    // it work for some reason.
-                    this->set_streaming_mode(true, true, true, true);
-
-                    // Try again
-                    RFNOC_LOG_DEBUG("Retrying CODEC loopback test for channel "
-                                    << std::to_string(chan) << " ... ");
-                    tries++;
-                    break;
-                } else {
-                    RFNOC_LOG_ERROR("CODEC loopback test failed!");
-                    throw uhd::runtime_error("CODEC loopback test failed.");
-                }
+            word_mismatch = (word32 != rb_tx or word32 != rb_rx);
+            if (word_mismatch) {
+                RFNOC_LOG_DEBUG("CODEC loopback self-test word mismatch try "
+                                << tries << ", word " << i);
+                break;
             }
         }
+
+        test_pass = !word_mismatch;
     }
-    RFNOC_LOG_INFO("CODEC loopback test passed");
 
     // Zero out the idle data.
-    regs().poke32(regmap::RADIO_BASE_ADDR + chan * regmap::REG_CHAN_OFFSET
+    regs().poke32(regmap::RADIO_BASE_ADDR
+                      + uhd::narrow_cast<uint32_t>(chan * regmap::REG_CHAN_OFFSET)
                       + regmap::REG_TX_IDLE_VALUE,
         0);
 
@@ -534,6 +535,14 @@ void e3xx_radio_control_impl::loopback_self_test(const size_t chan)
     this->set_streaming_mode(true, false, true, false);
     // Switch back to current rate
     _ad9361->set_clock_rate(current_rate);
+
+    if (!test_pass) {
+        RFNOC_LOG_ERROR("CODEC loopback self-test failed after "
+                        << tries << " tries on channel " << chan);
+        throw uhd::runtime_error("CODEC loopback self-test failed.");
+    } else {
+        RFNOC_LOG_INFO("CODEC loopback self-test passed on channel " << chan);
+    }
 }
 
 void e3xx_radio_control_impl::_identify_with_leds(const int identify_duration)
@@ -557,12 +566,13 @@ void e3xx_radio_control_impl::_set_atr_bits(const size_t chan)
     const auto rx_ant        = radio_control_impl::get_rx_antenna(chan);
     const uint32_t rx_regs   = this->get_rx_switches(chan, rx_freq, rx_ant);
     const uint32_t tx_regs   = this->get_tx_switches(chan, tx_freq);
+    const uint32_t fdx_regs  = this->get_fdx_switches(rx_regs, tx_regs);
     const uint32_t idle_regs = this->get_idle_switches();
 
     _db_gpio[chan]->set_atr_reg(usrp::gpio_atr::ATR_REG_IDLE, idle_regs);
     _db_gpio[chan]->set_atr_reg(usrp::gpio_atr::ATR_REG_RX_ONLY, rx_regs);
     _db_gpio[chan]->set_atr_reg(usrp::gpio_atr::ATR_REG_TX_ONLY, tx_regs);
-    _db_gpio[chan]->set_atr_reg(usrp::gpio_atr::ATR_REG_FULL_DUPLEX, rx_regs | tx_regs);
+    _db_gpio[chan]->set_atr_reg(usrp::gpio_atr::ATR_REG_FULL_DUPLEX, fdx_regs);
 
     // The LED signal names are reversed, but are consistent with the schematic
     const bool is_txrx = rx_ant == "TX/RX";
@@ -580,12 +590,12 @@ void e3xx_radio_control_impl::_set_atr_bits(const size_t chan)
 
 void e3xx_radio_control_impl::set_db_eeprom(const eeprom_map_t& db_eeprom)
 {
-    _rpcc->notify_with_token("set_db_eeprom", 0, db_eeprom);
+    _rpcc->set_db_eeprom(0, db_eeprom);
 }
 
 eeprom_map_t e3xx_radio_control_impl::get_db_eeprom()
 {
-    return _rpcc->request_with_token<eeprom_map_t>("get_db_eeprom", 0);
+    return _rpcc->get_db_eeprom(0);
 }
 
 /**************************************************************************

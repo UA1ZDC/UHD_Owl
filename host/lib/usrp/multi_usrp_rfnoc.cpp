@@ -67,17 +67,18 @@ constexpr double RX_SIGN            = +1.0;
 constexpr double TX_SIGN            = -1.0;
 constexpr char LOG_ID[]             = "MULTI_USRP";
 
-//! A faux container for a UHD device
-//
-// Note that multi_usrp_rfnoc no longer gives access to the underlying device
-// class. Legacy code might use multi_usrp->get_device()->get_tree() or
-// similar functionalities; these can be faked with this redirector class.
-//
-// The only exception is recv_async_msg(), which depends on the streamer. It
-// will print a warning once, and will attempt to access a Tx streamer if it
-// has access to a Tx streamer. If there is only ever one Tx streamer, this will
-// work as expected. For multiple streamers, only the last streamer's async
-// messages will make it through.
+/*! \brief A faux container for a UHD device.
+ *
+ * Note that multi_usrp_rfnoc no longer gives access to the underlying device
+ * class. Legacy code might use multi_usrp->get_device()->get_tree() or
+ * similar functionalities; these can be faked with this redirector class.
+ *
+ * The only exception is recv_async_msg(), which depends on the streamer. It
+ * will print a warning once, and will attempt to access a Tx streamer if it
+ * has access to a Tx streamer. If there is only ever one Tx streamer, this will
+ * work as expected. For multiple streamers, only the last streamer's async
+ * messages will make it through.
+ */
 class redirector_device : public uhd::device
 {
 public:
@@ -320,6 +321,11 @@ public:
     uhd::property_tree::sptr get_tree() const override
     {
         return _tree;
+    }
+
+    uhd::device_addr_t get_device_args(void) const override
+    {
+        return _args;
     }
 
     rx_streamer::sptr get_rx_stream(const stream_args_t& args_) override
@@ -746,18 +752,41 @@ public:
      ******************************************************************/
     void set_master_clock_rate(double rate, size_t mboard) override
     {
+        std::lock_guard<std::recursive_mutex> l(_graph_mutex);
         for (auto& chain : _rx_chans) {
-            auto radio = chain.second.radio;
+            auto& rx_chain = chain.second;
+            auto radio     = rx_chain.radio;
             if (radio->get_block_id().get_device_no() == mboard
                 || mboard == ALL_MBOARDS) {
-                radio->set_rate(rate);
+                const double actual_radio_rate = radio->set_rate(rate);
+                auto rx_rate_it                = _rx_rates.find(chain.first);
+                if (rx_chain.ddc) {
+                    rx_chain.ddc->set_input_rate(actual_radio_rate, rx_chain.block_chan);
+                    if (rx_rate_it != _rx_rates.end()) {
+                        rx_rate_it->second = rx_chain.ddc->set_output_rate(
+                            rx_rate_it->second, rx_chain.block_chan);
+                    }
+                } else if (rx_rate_it != _rx_rates.end()) {
+                    rx_rate_it->second = actual_radio_rate;
+                }
             }
         }
         for (auto& chain : _tx_chans) {
-            auto radio = chain.second.radio;
+            auto& tx_chain = chain.second;
+            auto radio     = tx_chain.radio;
             if (radio->get_block_id().get_device_no() == mboard
                 || mboard == ALL_MBOARDS) {
-                radio->set_rate(rate);
+                const double actual_radio_rate = radio->set_rate(rate);
+                auto tx_rate_it                = _tx_rates.find(chain.first);
+                if (tx_chain.duc) {
+                    tx_chain.duc->set_output_rate(actual_radio_rate, tx_chain.block_chan);
+                    if (tx_rate_it != _tx_rates.end()) {
+                        tx_rate_it->second = tx_chain.duc->set_input_rate(
+                            tx_rate_it->second, tx_chain.block_chan);
+                    }
+                } else if (tx_rate_it != _tx_rates.end()) {
+                    tx_rate_it->second = actual_radio_rate;
+                }
             }
         }
     }
@@ -1130,7 +1159,19 @@ public:
 
     uhd::rfnoc::radio_control& get_radio_control(const size_t chan = 0) override
     {
-        return *_get_rx_chan(chan).radio;
+        return get_radio_control(RX_DIRECTION, chan);
+    }
+
+    uhd::rfnoc::radio_control& get_radio_control(
+        const direction_t trx, const size_t chan = 0) override
+    {
+        if (trx == RX_DIRECTION) {
+            return *_get_rx_chan(chan).radio;
+        } else if (trx == TX_DIRECTION) {
+            return *_get_tx_chan(chan).radio;
+        }
+        throw uhd::value_error(
+            "get_radio_control(): Direction must be RX_DIRECTION or TX_DIRECTION.");
     }
 
     uhd::extension::extension::sptr get_extension(
@@ -2860,9 +2901,10 @@ private:
     property_tree::sptr _tree;
     //! Mapping between device number and the radio blocks
     std::unordered_map<size_t, std::vector<uhd::rfnoc::radio_control::sptr>> _radios;
-    //! Mapping between channel number and the RFNoC blocks in that RX chain
-    // Using map instead of unordered map to have a guaranteed order when iterating over
-    // it, e.g. for getting the master clock rate.
+    /*! Mapping between channel number and the RFNoC blocks in that RX chain
+     * Using map instead of unordered map to have a guaranteed order when iterating over
+     * it, e.g. for getting the master clock rate.
+     */
     std::map<size_t, rx_chan_t> _rx_chans;
     //! Mapping between channel number and the RFNoC blocks in that TX chain
     std::map<size_t, tx_chan_t> _tx_chans;

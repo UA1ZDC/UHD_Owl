@@ -17,9 +17,6 @@
 using namespace uhd::rfnoc;
 using namespace uhd::rfnoc::test;
 
-// Redeclare this here, since it's only defined outside of UHD_API
-noc_block_base::make_args_t::~make_args_t() = default;
-
 /*
  * This class extends mock_reg_iface_t, handling three particular registers
  * (REG_ENABLE, REG_RANDOM, and REG_WF_CTRL) specially by allowing values
@@ -39,8 +36,8 @@ public:
         if (addr == fosphor_block_control::REG_ENABLE_ADDR) {
             fosphor_enable_reg = data;
         } else if (addr == fosphor_block_control::REG_CLEAR_ADDR) {
-            fosphor_core_reset    = (fosphor_core_reset | (data & 0x02));
-            fosphor_history_reset = (fosphor_core_reset | (data & 0x01));
+            fosphor_core_reset |= bool(data & 0x02);
+            fosphor_history_reset |= bool(data & 0x01);
         } else if (addr == fosphor_block_control::REG_RANDOM_ADDR) {
             fosphor_random_reg = data;
         } else if (addr == fosphor_block_control::REG_WF_CTRL_ADDR) {

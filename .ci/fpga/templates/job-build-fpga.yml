@@ -45,9 +45,12 @@ parameters:
 - name: additional_setup_steps
   type: stepList
   default: []
+- name: firmware_artifact
+  type: string
+  default: ''
 - name: rfnoc_include_dir
   type: string
-  default: ""
+  default: ''
   displayName: RFNoC OOT module path
 
 
@@ -59,7 +62,7 @@ jobs:
     name: Drivers-NIBuildFarm-RFMIBUILD
     demands:
     - Agent.OS -equals Linux
-    - HIGH_CPU_PER_THREAD
+    - SUPER_HIGH_CPU_PER_THREAD
   variables:
   - group: sdr-pipeline-vars
   strategy:
@@ -81,6 +84,13 @@ jobs:
            ${{ parameters.top_dir }}/build-ip/
       displayName: 'Populate build-ip'
 
+    - ${{ if ne(parameters.firmware_artifact, '') }}:
+      - template: steps-x3xx-firmware.yml
+        parameters:
+          directory: ${{ parameters.top_dir }}
+          artifact: ${{ parameters.firmware_artifact }}
+          action: install
+
     - bash: |
         # Purge any existing UHD install
         rm -rf $(Build.BinariesDirectory)/prefix $(Build.BinariesDirectory)/build_image_builder
@@ -91,7 +101,7 @@ jobs:
         # twice.
         echo "##[group]Setting up build environment..."
         source $(Build.SourcesDirectory)/uhddev/.ci/fpga/scripts/run_setup.sh ./
-        pip3 install -U numpy mako "ruamel.yaml<0.18.0" jsonschema
+        python3 -m pip install -r $(Build.SourcesDirectory)/uhddev/host/python/requirements.txt
         set -o xtrace
         # hwsetup.sh injects garbage cmake versions into PATH, so avoid that by
         # going straight to /usr/bin/cmake
@@ -131,7 +141,7 @@ jobs:
         python3 ../../tools/utils/repeat_fpga_build.py \
             --image-core $(image_core) $TARGET_ARG $BITFILE_NAME_ARG $INCLUDE_DIR_ARG \
             --image-core-name $IMAGE_CORE_NAME \
-            --vivado-path $(dirname $XILINX_VIVADO) \
+            --vivado-path $XILINX_VIVADO \
             --num $(max_attempts) --seed $BUILD_SEED --persistent \
             $TIMEOUT_ARG
         pip3 uninstall -y uhd
@@ -168,6 +178,13 @@ jobs:
       artifact: 'Build artifacts for $(find_build_artifact_dir.image_core_basename) (Target $(target_name), Image core name $(image_core_name),  Attempt $(System.JobAttempt))'
       condition: and(always(), eq('${{ parameters.publish_int_files }}', true))
       displayName: 'Publish Build Directory'
+
+    - ${{ if ne(parameters.firmware_artifact, '') }}:
+      - template: steps-x3xx-firmware.yml
+        parameters:
+          directory: ${{ parameters.top_dir }}
+          artifact: ${{ parameters.firmware_artifact }}
+          action: restore
 
     # Check if FPGA build left any untracked files.
     - template: check_clean_repo_steps.yml

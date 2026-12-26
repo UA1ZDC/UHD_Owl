@@ -10,6 +10,7 @@
 #include <uhd/utils/log.hpp>
 #include <uhd/utils/math.hpp>
 #include <uhdlib/utils/interpolation.hpp>
+#include <uhdlib/utils/narrow.hpp>
 #include <map>
 #include <string>
 
@@ -77,7 +78,7 @@ public:
         const double min_power,
         const double max_power,
         const double freq,
-        const boost::optional<int> temperature = boost::none) override
+        const std::optional<int> temperature) override
     {
         if (min_power > max_power) {
             throw uhd::runtime_error(
@@ -86,7 +87,7 @@ public:
                             + std::to_string(min_power) + " dBm, "
                             + std::to_string(max_power) + " dBm)"));
         }
-        const int temp = bool(temperature) ? temperature.get() : _default_temp;
+        const int temp                           = temperature.value_or(_default_temp);
         _data[temp][static_cast<uint64_t>(freq)] = {
             gain_power_map, reverse_map(gain_power_map), min_power, max_power};
     }
@@ -96,7 +97,7 @@ public:
     // a struct).
     double get_power(const double gain,
         const double freq,
-        const boost::optional<int> temperature = boost::none) const override
+        const std::optional<int> temperature = {}) const override
     {
         UHD_ASSERT_THROW(!_data.empty());
         const uint64_t freqi = static_cast<uint64_t>(freq);
@@ -111,7 +112,7 @@ public:
         }
         const double f1       = static_cast<double>(f1i);
         const double f2       = static_cast<double>(f2i);
-        const auto gain_iters = get_bounding_iterators(table.at(f1).g2p, gain);
+        const auto gain_iters = get_bounding_iterators(table.at(f1i).g2p, gain);
         const double gain1    = gain_iters.first->first;
         const double gain2    = gain_iters.second->first;
         // Gain is out of bounds
@@ -156,8 +157,8 @@ public:
         return _ref_gain;
     }
 
-    uhd::meta_range_t get_power_limits(const double freq,
-        const boost::optional<int> temperature = boost::none) const override
+    uhd::meta_range_t get_power_limits(
+        const double freq, const std::optional<int> temperature = {}) const override
     {
         const auto table = at_nearest(_get_table(temperature), uint64_t(freq));
         return uhd::meta_range_t(table.min_power, table.max_power);
@@ -165,7 +166,7 @@ public:
 
     double get_gain(const double power_dbm,
         const double freq,
-        const boost::optional<int> temperature = boost::none) const override
+        const std::optional<int> temperature = {}) const override
     {
         UHD_ASSERT_THROW(!_data.empty());
         const uint64_t freqi       = static_cast<uint64_t>(freq);
@@ -249,14 +250,14 @@ public:
         }
 
         // Now load it all into the FlatBuffer
-        auto metadata = CreateMetadataDirect(builder,
+        auto metadata  = CreateMetadataDirect(builder,
             _name.c_str(),
             _serial.c_str(),
             _timestamp,
             VERSION_MAJOR,
             VERSION_MINOR);
-        auto power_cal =
-            CreatePowerCalDirect(builder, metadata, &temp_freq_map, get_ref_gain());
+        auto power_cal = CreatePowerCalDirect(
+            builder, metadata, &temp_freq_map, uhd::narrow_cast<int32_t>(get_ref_gain()));
         FinishPowerCalBuffer(builder, power_cal);
         const size_t table_size = builder.GetSize();
         const uint8_t* table    = builder.GetBufferPointer();
@@ -303,7 +304,7 @@ public:
                 add_power_table(power,
                     f_it->min_power(),
                     f_it->max_power(),
-                    f_it->freq(),
+                    static_cast<double>(f_it->freq()),
                     temperature);
             }
         }
@@ -314,8 +315,6 @@ private:
     // We map the gain to power, and power to gain, in different data structures.
     // This is suboptimal w.r.t. memory usage (it duplicates the keys/values),
     // but helps us with the algorithms above.
-    // This could also be solved with a Boost.Bimap, but it doesn't seem worth
-    // the additional dependency.
     struct pwr_cal_table
     {
         std::map<double, double> g2p; //!< Maps gain to power
@@ -326,10 +325,9 @@ private:
 
     using freq_table_map = std::map<uint64_t /* freq */, pwr_cal_table>;
 
-    freq_table_map _get_table(const boost::optional<int> temperature) const
+    freq_table_map _get_table(const std::optional<int> temperature) const
     {
-        const int temp = bool(temperature) ? temperature.get() : _default_temp;
-        return at_nearest(_data, temp);
+        return at_nearest(_data, temperature.value_or(_default_temp));
     }
 
     std::string _name;

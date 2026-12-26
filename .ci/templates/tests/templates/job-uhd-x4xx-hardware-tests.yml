@@ -18,6 +18,15 @@ parameters:
 - name: runRfnocBlockTest
   type: boolean
   default: false
+- name: runX410X4400RfSubset
+  type: boolean
+  default: false
+- name: runRateLimiterTest
+  type: boolean
+  default: false
+- name: forceIQCorrections
+  type: boolean
+  default: false
 - name: master_clock_rate
   type: string
   default: ''
@@ -191,6 +200,13 @@ jobs:
     displayName: Copy FPGA pipeline images to device
     condition: and(succeeded(), eq('${{ parameters.fpga_imgs_source }}', 'Pipeline'))
 
+  # This removes all binaries in /lib/firmware/ to avoid mpm failing to start
+  # because the fpga in there is too old (from the last uhd release) 
+  # It then restarts mpm (here the logs would give out errors about no fpga)
+  # Then flashes the latest pipeline-built bitfile already copied over
+  # Then stops mpm and deletes all the journalctl logs once to ignore
+  # all errors in there and then starts mpm again
+  # finally prints out information to confirm which fpga is flashed
   - script: |
         set -e
         ssh-keygen -f ~/.ssh/known_hosts -R $USRP_EMB_TARGET_IP
@@ -220,17 +236,17 @@ jobs:
   - script: |
       source $USRP_EMB_VENV/bin/activate
       ssh-keygen -f ~/.ssh/known_hosts -R $USRP_EMB_TARGET_IP
-      ssh -o StrictHostKeyChecking=no -tt root@$USRP_EMB_TARGET_IP "sed -i 's/^Address=.*/Address=$(sfp0ip)/g' /data/network/sfp0.network"
+      ssh -o StrictHostKeyChecking=no -tt root@$USRP_EMB_TARGET_IP "sed -i 's|^Address=[^/]*/|Address=$(sfp0ip)/|' /data/network/sfp0.network"
       ssh -o StrictHostKeyChecking=no -tt root@$USRP_EMB_TARGET_IP "systemctl restart systemd-networkd"
       timeout=240
       echo "Waiting ${timeout}s for sfp0 at ip $(sfp0ip) to be reachable from host..."
-      wait_counter=0 ; until $(ping -c 1 -W 1 $(sfp0ip) &>/dev/null) ; do if [ $wait_counter -eq $timeout ]; then echo "Device with ip $(sfp0ip) did not start up within $timeout seconds!" ;break; fi; wait_counter=$((wait_counter+1)); done
+      wait_counter=0 ; until ping -c 1 -W 1 $(sfp0ip) &>/dev/null ; do if [ $wait_counter -eq $timeout ]; then echo "Device with ip $(sfp0ip) did not start up within $timeout seconds!" ; exit 1; fi; wait_counter=$((wait_counter+1)); done
       ssh -o StrictHostKeyChecking=no -tt root@$USRP_EMB_TARGET_IP "ifconfig sfp0"
       sleep 90
       dig -x $(sfp0ip) +short
       dig -x $USRP_EMB_TARGET_IP +short
     displayName: Set sfp0 IP
-    condition: and(succeeded(), or( and(${{ parameters.runDevTest }}, ne(variables.sfp0ip, '')), ${{ parameters.runPyTest }}))
+    condition: and(succeeded(), or( and(${{ parameters.runDevTest }}, ne(variables.sfp0ip, '')), ${{ parameters.runPyTest }}, ${{ parameters.runRateLimiterTest }}))
 
   - script: |
       dig -x $USRP_EMB_TARGET_IP +short
@@ -239,7 +255,7 @@ jobs:
       ssh-keygen -f ~/.ssh/known_hosts -R $USRP_EMB_TARGET_IP
       ssh -o StrictHostKeyChecking=no -tt root@$USRP_EMB_TARGET_IP "rm -rf ~/usrp_sysimg_test && mkdir -p ~/usrp_sysimg_test"
       scp -o StrictHostKeyChecking=no -r $(Build.SourcesDirectory)/meta-ettus-dev/contrib/test/tests root@$USRP_EMB_TARGET_IP:~/usrp_sysimg_test
-      ssh -o StrictHostKeyChecking=no -tt root@$USRP_EMB_TARGET_IP "pip3 install unittest-xml-reporting && cd ~/usrp_sysimg_test/tests && python3 -m xmlrunner discover . -v"
+      ssh -o StrictHostKeyChecking=no -tt root@$USRP_EMB_TARGET_IP "python3 -m pip install -U pip && pip3 install unittest-xml-reporting && cd ~/usrp_sysimg_test/tests && python3 -m xmlrunner discover . -v"
       EXITCODE=$?
       scp -o StrictHostKeyChecking=no -r root@$USRP_EMB_TARGET_IP:~/usrp_sysimg_test .
       exit $EXITCODE
@@ -276,16 +292,17 @@ jobs:
       fi
       mkdir -p $(Common.TestResultsDirectory)/devtest
       cd $(Common.TestResultsDirectory)/devtest
-      if [ -z "$(master_clock_rate)" ]; then
+      if [ -z "${{ parameters.master_clock_rate }}" ]; then
         args="addr=$(sfp0ip),type=$(dutType)"
       else
-        args="addr=$(sfp0ip),type=$(dutType),master_clock_rate=$(master_clock_rate)"
+        args="addr=$(sfp0ip),type=$(dutType),master_clock_rate=${{ parameters.master_clock_rate }}"
       fi
       echo $args
       uhd_usrp_probe --args $args
       cd $(Agent.TempDirectory)
       python3 -m venv devtest_venv
       source devtest_venv/bin/activate
+      python3 -m pip install --upgrade pip
       pip3 install -r $(Build.SourcesDirectory)/uhddev/host/tests/devtest/requirements.txt
       cd $(Common.TestResultsDirectory)/devtest
       python3 $(Build.SourcesDirectory)/uhddev/host/tests/devtest/run_testsuite.py \
@@ -311,6 +328,42 @@ jobs:
       echo ""
     displayName: cat devtest log
     condition: and(succeeded(), ${{ parameters.runDevTest }})
+
+  - script: |
+      # Set UHD installation path
+      export UHD_INSTALL_PATH=$(uhd_artifact_directory)/uhddev-$(testOS)-${{ parameters.toolset }}/uhddev/build-installed
+      export CAL_DIR="$HOME/.local/share/uhd/cal"
+      export PYTHON_VERSION=$(python3 -c "import sys; print('python' + str(sys.version_info.major) + '.' + str(sys.version_info.minor))")
+      
+      # Setup UHD environment
+      export PATH=$UHD_INSTALL_PATH/bin:$PATH
+      if [ -d "$UHD_INSTALL_PATH/lib64" ]; then
+        export LD_LIBRARY_PATH=$UHD_INSTALL_PATH/lib64:$LD_LIBRARY_PATH
+        export PYTHONPATH=$UHD_INSTALL_PATH/lib64/$PYTHON_VERSION/site-packages:$PYTHONPATH
+        UHD_UTILS_DIR="$UHD_INSTALL_PATH/lib64/$PYTHON_VERSION/site-packages/uhd/utils"
+      else
+        export LD_LIBRARY_PATH=$UHD_INSTALL_PATH/lib:$LD_LIBRARY_PATH
+        export PYTHONPATH=$UHD_INSTALL_PATH/lib/$PYTHON_VERSION/site-packages:$PYTHONPATH
+        UHD_UTILS_DIR="$UHD_INSTALL_PATH/lib/$PYTHON_VERSION/site-packages/uhd/utils"
+      fi
+      
+      # Activate virtual environment and install dependencies
+      source $USRP_EMB_VENV/bin/activate
+      python3 -m pip install --upgrade pip
+      pip3 install -r $(Build.SourcesDirectory)/ettus-rts/.ci/utils/x420_iq_dc_correction_requirements.txt
+      
+      # Run the X420 IQ correction script
+      python3 $(Build.SourcesDirectory)/ettus-rts/.ci/utils/x420_iq_dc_correction.py \
+        --device-ip $(sfp0ip) \
+        --mgmt-ip $USRP_EMB_TARGET_IP \
+        --uhd-utils-dir "$UHD_UTILS_DIR" \
+        --cal-dir "$CAL_DIR" \
+        --test-results-dir "$(Common.TestResultsDirectory)" \
+        --force-run-iq-corrections ${{ parameters.forceIQCorrections }}
+      
+      echo "X420 IQ correction completed"
+    displayName: Run IQ correction on $(pytestDUT)
+    condition: and(succeeded(), ${{ parameters.runPyTest }}, eq(variables['pytestDUT'], 'x420'))
 
   - template: step-uhd-run-pytest-on-host.yml
     parameters:
@@ -340,7 +393,7 @@ jobs:
       mkdir -p $(Common.TestResultsDirectory)/pytest/embedded
       cd $(Common.TestResultsDirectory)/pytest/embedded
       ssh-keygen -f ~/.ssh/known_hosts -R $USRP_EMB_TARGET_IP
-      ssh -o StrictHostKeyChecking=no -tt root@$USRP_EMB_TARGET_IP "pip3 install --upgrade 'pytest<8.4.0' pytest-helpers-namespace pytest-tempdir pytest-salt"
+      ssh -o StrictHostKeyChecking=no -tt root@$USRP_EMB_TARGET_IP "python3 -m pip install -U pip && pip3 install --upgrade 'pytest<8.4.0' pytest-helpers-namespace pytest-tempdir pytest-salt"
       ssh -o StrictHostKeyChecking=no -tt root@$USRP_EMB_TARGET_IP "rm -rf ~/usrp_pytest && mkdir -p ~/usrp_pytest"
       scp -o StrictHostKeyChecking=no -r $(Build.SourcesDirectory)/ettus-rts/config/remote/ root@$USRP_EMB_TARGET_IP:~/usrp_pytest
       ssh -o StrictHostKeyChecking=no -tt root@$USRP_EMB_TARGET_IP "cd ~/usrp_pytest/remote/python_tests/pytests && \
@@ -360,6 +413,62 @@ jobs:
         uhdFpgaArtifactSource: ${{ parameters.uhdFpgaArtifactSource }}
         fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
         uhdArgs: type=$(dutType),addr=$(USRP_EMB_TARGET_IP)
+        dutFPGA: 'fft_block_test'
+        resultFileNameBase: 'fft_block_test'
+        testSelector: 'test_fft_block_*.py'
+
+    - template: ../../steps-rfnoc-block-test.yml
+      parameters:
+        dutType: $(pytestDUT)
+        uhdInstallPath: $(uhd_artifact_directory)/uhddev-$(testOS)-${{ parameters.toolset }}/uhddev/build-installed
+        uhdFpgaArtifactSource: ${{ parameters.uhdFpgaArtifactSource }}
+        fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
+        uhdArgs: type=$(dutType),addr=$(USRP_EMB_TARGET_IP)
+        dutFPGA: 'X4_200'
+        resultFileNameBase: 'complex_gain_block_test'
+        testSelector: 'test_radio_control_complex_gain.py'
+
+  - ${{ if parameters.runX410X4400RfSubset }}:
+    - template: ../../steps-download-fpga-artifact.yml
+      parameters:
+        dutType: $(pytestDUT)
+        dutFPGA: 'X4_400'
+        fpgaArtifactSource: ${{ parameters.uhdFpgaArtifactSource }}
+        fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
+
+    - script: |
+        UHD_INSTALL_PATH=$(uhd_artifact_directory)/uhddev-$(testOS)-${{ parameters.toolset }}/uhddev/build-installed
+        export PATH=$UHD_INSTALL_PATH/bin:$PATH
+        if [ -d "$UHD_INSTALL_PATH/lib64" ]; then
+          export LD_LIBRARY_PATH=$UHD_INSTALL_PATH/lib64:$LD_LIBRARY_PATH
+        else
+          export LD_LIBRARY_PATH=$UHD_INSTALL_PATH/lib:$LD_LIBRARY_PATH
+        fi
+        uhd_image_loader --args type=$(dutType),addr=$(USRP_EMB_TARGET_IP) \
+          --fpga=$FPGA_ARTIFACT_DIR/$FPGA_BITFILE_NAME.bit
+      displayName: 'X410/X4_400 RF subset: Load FPGA on USRP'
+
+    - template: step-uhd-run-pytest-on-host.yml
+      parameters:
+        runPyTest: true
+        displayString: 'X410/X4_400 RF subset'
+        testFolder: 'pytests'
+        pytestConfigDut: $(pytestConfigDut)
+        testSelector: 'test_ddc_response.py test_rx_offset_tone_sweep.py test_tx_offset_tone_sweep.py test_tx_evm.py test_rx_evm.py'
+        testLength: ${{ parameters.testLength }}
+        warmUpAfterBoot: ${{ parameters.warmUpAfterBoot }}
+        toolset: ${{ parameters.toolset }}
+
+  - ${{ if parameters.runRateLimiterTest }}:
+    - template: ../../steps-rate-limiter-test.yml
+      parameters:
+        dutType: $(pytestDUT)
+        uhdInstallPath: $(uhd_artifact_directory)/uhddev-$(testOS)-${{ parameters.toolset }}/uhddev/build-installed
+        uhdFpgaArtifactSource: ${{ parameters.uhdFpgaArtifactSource }}
+        fpga_imgs_source: ${{ parameters.fpga_imgs_source }}
+        uhdArgs: type=$(dutType),addr=$(USRP_EMB_TARGET_IP)
+        dutFPGA: 'X4_800'
+        resultFileNameBase: 'rate_limiter_test'
 
   # Run the mender tests last because they
   # modify the flashed image on the device

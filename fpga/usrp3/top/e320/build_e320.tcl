@@ -13,6 +13,7 @@ vivado_utils::initialize_project
 # STEP#2: Run synthesis
 vivado_utils::synthesize_design
 vivado_utils::generate_post_synth_reports
+vivado_utils::exit_if_synth_only
 
 # STEP#3: Run implementation strategy
 set e3xx_strategy [dict create]
@@ -27,7 +28,7 @@ dict set e3xx_strategy "post_place_phys_opt_design.directive"    "Default"
 dict set e3xx_strategy "route_design.directive"                  "Default"
 dict set e3xx_strategy "route_design.more_options"               "-tns_cleanup"
 dict set e3xx_strategy "post_route_phys_opt_design.is_enabled"   1
-dict set e3xx_strategy "post_route_phys_opt_design.directive"    "Default"
+dict set e3xx_strategy "post_route_phys_opt_design.directive"    "ExploreWithAggressiveHoldFix"
 vivado_strategies::implement_design $e3xx_strategy
 
 # STEP#4: Generate reports

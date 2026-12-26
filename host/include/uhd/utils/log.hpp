@@ -8,10 +8,13 @@
 #pragma once
 
 #include <uhd/config.hpp>
-#include <boost/date_time/posix_time/posix_time_types.hpp>
+#include <type_traits>
+#include <boost/none.hpp>
 #include <boost/optional.hpp>
+#include <chrono>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <ostream>
 #include <sstream>
 #include <string>
@@ -123,10 +126,14 @@ enum severity_level {
     off     = 6, /**< logging is turned off */
 };
 
+namespace detail {
 /*! Parses a `severity_level` from a string. If a value could not be parsed,
  * returns none.
+ * Note: All of this is necessary to retain backward-compatibility with
+ * boost::optional. When we deprecate boost::optional from the API
+ * entirely, this can be removed.
  */
-boost::optional<uhd::log::severity_level> UHD_API parse_log_level_from_string(
+UHD_API std::optional<uhd::log::severity_level> parse_log_level_from_string_impl(
     const std::string& log_level_str);
 
 /*! Logging info structure
@@ -137,7 +144,7 @@ boost::optional<uhd::log::severity_level> UHD_API parse_log_level_from_string(
 struct UHD_API logging_info
 {
     logging_info() : verbosity(uhd::log::off), line(0) {}
-    logging_info(const boost::posix_time::ptime& time_,
+    logging_info(const std::chrono::system_clock::time_point& time_,
         const uhd::log::severity_level& verbosity_,
         const std::string& file_,
         const unsigned int& line_,
@@ -152,7 +159,7 @@ struct UHD_API logging_info
     { /* nop */
     }
 
-    boost::posix_time::ptime time;
+    std::chrono::system_clock::time_point time;
     uhd::log::severity_level verbosity;
     std::string file;
     unsigned int line;
@@ -160,6 +167,24 @@ struct UHD_API logging_info
     std::thread::id thread_id;
     std::string message;
 };
+
+} // namespace detail
+
+template <typename T = boost::optional<uhd::log::severity_level>,
+    std::enable_if_t<
+        std::is_same_v<T,
+            boost::optional<uhd::log::
+                    severity_level>> || std::is_same_v<T, std::optional<uhd::log::severity_level>>,
+        int> = 0>
+T parse_log_level_from_string(const std::string& log_level_str)
+{
+    if constexpr (std::is_same_v<T, boost::optional<uhd::log::severity_level>>) {
+        const auto level = detail::parse_log_level_from_string_impl(log_level_str);
+        return bool(level) ? boost::make_optional(*level) : boost::none;
+    } else {
+        return detail::parse_log_level_from_string_impl(log_level_str);
+    }
+}
 
 /*! Set the global log level
  *
@@ -256,10 +281,12 @@ UHD_API void set_logger_level(const std::string& logger, uhd::log::severity_leve
 #define RFNOC_LOG_FATAL(message)   UHD_LOG_FATAL(this->get_unique_id(), message)
 
 #ifndef UHD_LOG_FASTPATH_DISABLE
-//! Extra-fast logging macro for when speed matters.
-// No metadata is tracked. Only the message is displayed. This does not go
-// through the regular backends. Mostly used for printing the UOSDL characters
-// during streaming.
+/*! \brief Extra-fast logging macro for when speed matters.
+ *
+ * No metadata is tracked. Only the message is displayed. This does not go
+ * through the regular backends. Mostly used for printing the UOSDL characters
+ * during streaming.
+ */
 #    define UHD_LOG_FASTPATH(message) uhd::_log::log_fastpath(message);
 #else
 #    define UHD_LOG_FASTPATH(message)
@@ -324,14 +351,15 @@ public:
 
     // General insertion overload
     template <typename T>
-    INSERTION_OVERLOAD(T val)
+    INSERTION_OVERLOAD(T val);
 
     // Insertion overloads for std::ostream manipulators
-    INSERTION_OVERLOAD(std::ostream& (*val)(std::ostream&))
-        INSERTION_OVERLOAD(std::ios& (*val)(std::ios&))
-            INSERTION_OVERLOAD(std::ios_base& (*val)(std::ios_base&))
+    INSERTION_OVERLOAD(std::ostream& (*val)(std::ostream&));
+    INSERTION_OVERLOAD(std::ios& (*val)(std::ios&));
+    INSERTION_OVERLOAD(std::ios_base& (*val)(std::ios_base&));
 
-                private : uhd::log::logging_info _log_info;
+private:
+    uhd::log::detail::logging_info _log_info;
     std::ostringstream _ss;
     const bool _log_it;
 };

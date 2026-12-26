@@ -20,9 +20,6 @@ using namespace std::chrono_literals;
 using namespace uhd::usrp::fbx;
 using namespace uhd::experts;
 
-// Redeclare this here, since it's only defined outside of UHD_API
-noc_block_base::make_args_t::~make_args_t() = default;
-
 namespace {
 /* This class extends mock_reg_iface_t by adding a constructor that initializes
  * some of the read memory to contain the memory size for the radio block.
@@ -45,7 +42,8 @@ public:
         for (size_t chan = 0; chan < num_channels; chan++) {
             const uint32_t reg_compat =
                 radio_control_impl::regmap::REG_COMPAT_NUM
-                + chan * radio_control_impl::regmap::REG_CHAN_OFFSET;
+                + uhd::narrow_cast<uint32_t>(
+                    chan * radio_control_impl::regmap::REG_CHAN_OFFSET);
             read_memory[reg_compat] = (radio_control_impl::MINOR_COMPAT
                                        | (radio_control_impl::MAJOR_COMPAT << 16));
         }
@@ -101,9 +99,11 @@ public:
  */
 constexpr size_t DEFAULT_MTU = 8000;
 
-//! Helper class to make sure we get the most logging. The logging level can be
-// overridden using a special test-specific environment variable,
-// `UHD_UNITTEST_LOG_LEVEL`.
+/*! \brief Helper class to make sure we get the most logging.
+ *
+ * The logging level can be overridden using a special test-specific environment variable,
+ * `UHD_UNITTEST_LOG_LEVEL`.
+ */
 // TODO: Put into own header
 struct uhd_log_enabler
 {
@@ -138,7 +138,7 @@ struct x400_radio_fixture
         , num_output_ports(num_channels)
         , reg_iface(std::make_shared<ferrum_radio_mock_reg_iface_t>(num_channels))
         , rpcs(std::make_shared<uhd::test::ferrum_mock_rpc_server>(device_info))
-        , mbc(std::make_shared<mpmd_mb_controller>(rpcs, device_info))
+        , mbc(std::make_shared<mpmd_mb_controller>(rpcs, device_info, 0))
         , block_container(get_mock_block(RADIO_BLOCK,
               num_channels,
               num_channels,

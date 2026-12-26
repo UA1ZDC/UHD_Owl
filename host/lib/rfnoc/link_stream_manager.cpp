@@ -9,7 +9,7 @@
 #include <uhdlib/rfnoc/chdr_ctrl_endpoint.hpp>
 #include <uhdlib/rfnoc/link_stream_manager.hpp>
 #include <uhdlib/rfnoc/mgmt_portal.hpp>
-#include <boost/format.hpp>
+#include <uhdlib/utils/narrow.hpp>
 #include <map>
 
 using namespace uhd;
@@ -57,10 +57,18 @@ public:
         // Sanity check the protocol version and CHDR width
         if ((_pkt_factory.get_protover() & 0xFF00)
             != (_mb_iface.get_proto_ver() & 0xFF00)) {
-            throw uhd::rfnoc_error("RFNoC protocol mismatch between SW and HW");
+            const uint16_t sw_ver = _pkt_factory.get_protover();
+            const uint16_t hw_ver = _mb_iface.get_proto_ver();
+            throw uhd::rfnoc_error("RFNoC protocol mismatch between SW and HW (SW: "
+                                   + std::to_string(sw_ver >> 8) + "."
+                                   + std::to_string(sw_ver & 0xFF)
+                                   + ", HW: " + std::to_string(hw_ver >> 8) + "."
+                                   + std::to_string(hw_ver & 0xFF) + ")");
         }
         if (_pkt_factory.get_chdr_w() != _mb_iface.get_chdr_w()) {
-            throw uhd::rfnoc_error("RFNoC CHDR width mismatch between SW and HW");
+            throw uhd::rfnoc_error("RFNoC CHDR width mismatch between SW and HW (SW: "
+                                   + std::to_string(_pkt_factory.get_chdr_w()) + ", HW: "
+                                   + std::to_string(_mb_iface.get_chdr_w()) + ")");
         }
 
         // Create a transport and EPID for management and control traffic
@@ -225,14 +233,15 @@ public:
                 "Control for the specified EPID was not initialized");
         }
         const client_zero::sptr& c0_ctrl = _client_zero_map.at(dst_epid);
-        const uint16_t block_slot = 1 + c0_ctrl->get_num_stream_endpoints() + block_index;
+        const uint16_t block_slot        = uhd::narrow_cast<uint16_t>(
+            1 + c0_ctrl->get_num_stream_endpoints() + block_index);
         if (block_index >= c0_ctrl->get_num_blocks()) {
             throw uhd::value_error("Requested block index out of range");
         }
 
         // Create control endpoint
         return _ctrl_ep->get_ctrlport_ep(dst_epid,
-            c0_ctrl->get_ctrl_xbar_port(block_index),
+            uhd::narrow_cast<uint16_t>(c0_ctrl->get_ctrl_xbar_port(block_index)),
             (size_t(1) << c0_ctrl->get_block_info(block_slot).ctrl_fifo_size),
             c0_ctrl->get_block_info(block_slot).ctrl_max_async_msgs,
             client_clk,
@@ -460,7 +469,7 @@ private:
         const auto route_to_sep = _mgmt_portal->get_route(src_addr);
         auto route_it           = route_to_sep.begin();
         UHD_ASSERT_THROW(!!route_it->node.epid);
-        const sep_id_t src_epid = route_it->node.epid.get();
+        const sep_id_t src_epid = route_it->node.epid.value();
         route_it++;
         UHD_ASSERT_THROW(route_it->node.type == topo_node_t::node_type::XPORT);
         auto ta_node               = route_it->node;
@@ -525,7 +534,7 @@ private:
                 dst_epid);
             UHD_LOG_DEBUG(LOG_ID,
                 "Adding virtual endpoint: " << virtual_ep.to_string() << " (EPID: "
-                                            << virtual_ep.epid.get() << ")");
+                                            << virtual_ep.epid.value() << ")");
             detail::topo_edge_t virtual_edge;
             virtual_edge.type = detail::topo_edge_t::edge_type::ETHERNET;
             _tgraph->add_edge(ta_node, virtual_ep, virtual_edge);

@@ -84,18 +84,16 @@ module top_module_full #(
 	 wire arstn = CPLD_i[3];
 	 
 	reg [2:0] sel_latched = DEST_NONE;
-	reg invalid_sel = 1'b0; 
 	
-	// Лочим селектор по спаду CS (SEN_RX), асинхронный сброс по arstn (active-low)
-	always @(negedge SEN_RX or negedge arstn) begin
-	  if (!arstn) begin
-		 sel_latched <= DEST_NONE;     // значение при сбросе
-		 invalid_sel <= 1'b0;   // если нужно очищать по сбросу
-	  end else begin
-		 sel_latched <= spi_addr_from_gpio;
-	  end
-	end
-	
+    // Transparent while inactive. Hold the decoded target throughout SEN low.
+    // SPI_ADDR must settle before SEN falls. Reset also cancels a current frame.
+    always @(SEN_RX or arstn or spi_addr_from_gpio) begin
+        if (!arstn)
+            sel_latched <= DEST_NONE;
+        else if (SEN_RX)
+            sel_latched <= spi_addr_from_gpio;
+    end
+
 	wire SCLK_CPLD, SEN_CPLD, MOSI_CPLD, MISO_CPLD;
 	
 	// decode выбора
@@ -105,18 +103,6 @@ module top_module_full #(
 	wire sel_ad7922   = (sel_latched == DEST_AD7922);
 	wire sel_ad7922_2 = (sel_latched == DEST_AD7922_2);
 	
-	always @* begin
-		case(sel_latched)
-			CPLD_DEST : begin invalid_sel = 1'b0; end
-			DEST_LTC6948 : begin invalid_sel = 1'b0; end
-			DEST_LTC5594 : begin invalid_sel = 1'b0; end
-			DEST_AD7922 : begin invalid_sel = 1'b0; end
-			DEST_AD7922_2 : begin invalid_sel = 1'b0; end
-			DEST_NONE : begin invalid_sel = 1'b0; end
-			default : begin invalid_sel = 1'b1; end
-		endcase
-	end
-
 	// что считается "неактивным" для SEN/CS (обычно 1, если активный низ)
 	localparam CS_INACTIVE = 1'b1;
 
@@ -169,7 +155,6 @@ module top_module_full #(
     wire [3:0]  reg_lat;
     wire [23:0] wr_data_full;
 
-    wire        sel_is_cpld;
     wire        err_invalid_sel;
 
     wire        clr_err_invalid_sel_evt;
@@ -186,6 +171,7 @@ module top_module_full #(
         .CPLD_DEST(CPLD_DEST)
     ) u_spi (
         .sclk            (SCLK_CPLD),
+        .rst_n           (arstn),
         .cs_n            (SEN_CPLD),
         .mosi            (MOSI_CPLD),
 		  
@@ -244,12 +230,13 @@ module top_module_full #(
         .wr_data_full    (wr_data_full),
 
         .sel_latched     (sel_latched),
-        .sel_is_cpld     (sel_is_cpld),
+        .sel_is_cpld     (sel_cpld),
         .err_invalid_sel (err_invalid_sel),
 
         .STAT_LTC6948    (STAT_LTC6948),
 
-        .cpld_i(CPLD_i),
+        // F2 is a CPLD output. Snapshot its driven LOCK level, not a spare input.
+        .cpld_i({CPLD_i[15:5], STAT_LTC6948, CPLD_i[3:0]}),
 
         //.TPS_EN         (TPS_EN),
         //.LED_RX         (LED_RX),

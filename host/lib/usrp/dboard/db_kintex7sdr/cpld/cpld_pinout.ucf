@@ -34,19 +34,17 @@ NET "MISO_LTC5594"  LOC = "B1" | PULLUP;
 ###############################################################################
 # AD7922 (ADC1)
 ###############################################################################
-#NET "SDO_AD7922"    LOC = "A4";
-#NET "SEN_AD7922"    LOC = "C1" | PULLUP;
-#NET "SCLK_AD7922"   LOC = "B2";
-#NET "SDI_AD7922"    LOC = "B1";
-
+NET "SDO_AD7922" LOC = "B14";
+NET "SEN_AD7922" LOC = "A15";
+NET "SCLK_AD7922" LOC = "B15";
+NET "SDI_AD7922" LOC = "A16";
 ###############################################################################
 # AD7922_2 (ADC2)
 ###############################################################################
-#NET "SDO_AD7922_2"  LOC = "B11";
-#NET "SEN_AD7922_2"  LOC = "A11" | PULLUP;
-#NET "SCLK_AD7922_2" LOC = "A12";
-#NET "SDI_AD7922_2"  LOC = "B12";
-
+NET "SDO_AD7922_2" LOC = "A11";
+NET "SEN_AD7922_2" LOC = "B11";
+NET "SCLK_AD7922_2" LOC = "A12";
+NET "SDI_AD7922_2" LOC = "B12";
 ###############################################################################
 # ATT control
 ###############################################################################
@@ -85,8 +83,8 @@ NET "CPLD_i[1]" LOC = "D2";
 NET "CPLD_i[2]" LOC = "E2";
 NET "CPLD_i[3]" LOC = "F3";
 
-//NET "CPLD_i[4]" LOC = "F2";
-NET "CPLD_o[4]" LOC = "F2";	//RX_LO_locked
+# GPIO4 is driven by the CPLD.
+NET "CPLD_o[4]" LOC = "F2";	# RX_LO_locked
 
 NET "CPLD_i[5]" LOC = "G3";
 NET "CPLD_i[6]" LOC = "H1";

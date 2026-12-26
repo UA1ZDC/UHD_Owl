@@ -5,7 +5,7 @@
 // spi_engine_clean.v - SPI frame engine (MODE0) + robust SEL latch/error handling
 //
 // Key properties:
-//  - SPI_ADDR is treated as ASYNC (GPIO from FPGA). We latch it only on CS falling.
+//  - SPI_ADDR is treated as ASYNC (GPIO from FPGA). The top-level latch holds it while CS is low.
 //  - MISO during CMD phase = immediate echo of MOSI (helps master alignment).
 //  - For WRITE payloads: MISO echoes MOSI.
 //  - For READ payloads: MISO outputs rd_word_lat bits (prepared on negedge).
@@ -20,6 +20,7 @@ module spi_engine #(
     parameter [2:0] CPLD_DEST = 3'b000
 )(
     input  wire       sclk,
+    input  wire       rst_n,
     input  wire       cs_n,       // active-low CS
     input  wire       mosi,
 
@@ -107,6 +108,29 @@ module spi_engine #(
         frame_end_seen  = 1'b0;
     end
 
+    // Only the CPLD branch presents cs_n edges to this engine. Capture a
+    // SOFT_RST on the last clock and hold it through the rising edge of CS.
+    reg soft_clear_pending;
+    always @(posedge sclk or negedge rst_n) begin
+        if (!rst_n)
+            soft_clear_pending <= 1'b0;
+        else if (bitcnt == 6'd0)
+            soft_clear_pending <= 1'b0;
+        else if (clr_err_invalid_sel_evt)
+            soft_clear_pending <= 1'b1;
+    end
+
+    // Sticky address error. One clock and one asynchronous external reset.
+    // Compare with the fixed destination, since the address latch reopens at CS rise.
+    always @(posedge cs_n or negedge rst_n) begin
+        if (!rst_n)
+            err_invalid_sel <= 1'b0;
+        else if (spi_addr != CPLD_DEST)
+            err_invalid_sel <= 1'b1;
+        else if (soft_clear_pending)
+            err_invalid_sel <= 1'b0;
+    end
+
     // Main SPI sampling
     always @(posedge sclk or posedge cs_n) begin
         if (cs_n) begin
@@ -122,18 +146,8 @@ module spi_engine #(
             rd_word_lat    <= 24'd0;
             frame_end_seen <= 1'b0;
 
-            // Detect illegal selector change during CS active
-            if (spi_addr != sel_latched) begin
-                err_invalid_sel <= 1'b1;
-            end
-
         end else begin
             // CS active
-
-            // Clear selection error on SOFT_RST event (from regmap)
-            if (clr_err_invalid_sel_evt) begin
-                err_invalid_sel <= 1'b0;
-            end
 
             // Once bitcnt reached 31, remember it (evt_frame_end is one-shot)
             if (bitcnt == 6'd31) begin
